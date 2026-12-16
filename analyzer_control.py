@@ -256,20 +256,11 @@ class ControlWindow(Gtk.Window):
     def show_filter_counts(self):
         if not available("eq"):
             return
+        import rew_filters
         for channel, label in self.eq_labels.items():
-            count, preamp = 0, "0"
-            try:
-                with open(backend.EQ_FILES[channel], encoding="utf-8") as handle:
-                    for line in handle:
-                        text = line.strip()
-                        if text.startswith("Filter") and " ON " in " %s " % text:
-                            count += 1
-                        elif text.startswith("Preamp:"):
-                            preamp = text.split(":", 1)[1].strip()
-            except OSError:
-                pass
-            label.set_text("flat" if count == 0 and preamp in ("0", "0 dB", "0.0 dB")
-                           else "%d filters, preamp %s" % (count, preamp))
+            preamp, filters = rew_filters.parse(backend.EQ_FILES[channel])
+            label.set_text("flat" if not filters and preamp == 0
+                           else "%d filters, preamp %g dB" % (len(filters), preamp))
 
     def on_eq(self, switch, _param):
         if self.updating:

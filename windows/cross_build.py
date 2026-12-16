@@ -29,7 +29,7 @@ NSIS_SCRIPT = os.path.join(HERE, "analyzer_control.nsi")
 REPOSITORY = "https://repo.msys2.org/mingw/ucrt64/"
 DATABASE = "ucrt64.db"
 PREFIX = "mingw-w64-ucrt-x86_64-"
-ROOTS = ["python", "gtk3", "python-gobject", "libusb"]
+ROOTS = ["python", "gtk3", "python-gobject", "libusb", "python-numpy"]
 ASIO401_API = "https://api.github.com/repos/dechamps/ASIO401/releases/latest"
 ASIO401_LICENSE = "https://raw.githubusercontent.com/dechamps/ASIO401/%s/LICENSE.txt"
 VB_DOWNLOADS = "https://download.vb-audio.com/Download_CABLE/"
@@ -38,7 +38,7 @@ HIFI_ARCHIVE = "HiFiCableAsioBridgeSetup_v1007.zip"
 VBCABLE_DIR = os.path.join(BUILD, "vbcable")
 USER_AGENT = "speakerlab-cross-build"
 
-APP_FILES = ["analyzer_control.py", "backend_windows.py", "audio_bridge.py", "qa403_usb.py", "wasapi.py"]
+APP_FILES = ["analyzer_control.py", "backend_windows.py", "audio_bridge.py", "qa403_usb.py", "wasapi.py", "rew_filters.py"]
 LICENSE_FILES = ["LICENSE", "NOTICE.txt", "packages-lock.json"]
 SKIPPED = re.compile(
     r"^ucrt64/(include/|share/(doc|man|info|gtk-doc|locale)/|lib/(cmake|pkgconfig)/|lib/python3[^/]*/test/)"

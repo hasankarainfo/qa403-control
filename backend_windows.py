@@ -12,7 +12,7 @@ import time
 from ctypes import wintypes
 
 PLATFORM = "windows"
-FEATURES = {"desktop", "meter"}
+FEATURES = {"desktop", "meter", "eq", "highpass"}
 RANGE_TOOLTIP = "Switched at once while the sound bridge plays; ASIO401 reads it when REW opens the device."
 UNAVAILABLE_TOOLTIP = "Not yet available on Windows."
 DESKTOP_FAILED = "The sound bridge did not start."
@@ -70,8 +70,26 @@ def _number(text):
         return None
 
 
+def read_highpass():
+    """The input high-pass switch, kept in the user's data folder (on when never set)."""
+    try:
+        with open(os.path.join(BRIDGE_FOLDER, "highpass"), encoding="utf-8") as handle:
+            return 0 if handle.read().strip() == "0" else 1
+    except OSError:
+        return 1
+
+
+def write_highpass(value):
+    os.makedirs(BRIDGE_FOLDER, exist_ok=True)
+    path = os.path.join(BRIDGE_FOLDER, "highpass")
+    with open(path + ".tmp", "w", encoding="utf-8") as handle:
+        handle.write("%d\n" % (1 if value else 0))
+    os.replace(path + ".tmp", path)
+
+
 def read_levels():
     values = dict(DEFAULT_LEVELS)
+    values["input_highpass"] = read_highpass()
     try:
         with open(CONFIG_FILE, encoding="utf-8") as handle:
             lines = handle.read().splitlines()
@@ -89,7 +107,9 @@ def read_levels():
 
 
 def write_levels(values):
-    """Writes the two range keys into ASIO401.toml and keeps every other line of the file."""
+    """Writes the two range keys into ASIO401.toml, keeping every other line, and the high-pass switch."""
+    if values.get("input_highpass", 1) != read_highpass():
+        write_highpass(values.get("input_highpass", 1))
     wanted = {INPUT_KEY: INPUT_DBV[values["input_range"]], OUTPUT_KEY: OUTPUT_DBV[values["output_range"]]}
     try:
         with open(CONFIG_FILE, encoding="utf-8") as handle:
@@ -235,23 +255,37 @@ def desktop_off():
 
 # ---------- equalizer: not on Windows yet ----------
 
-EQ_FILES = {}
+EQ_FOLDER = os.path.join(BRIDGE_FOLDER, "eq")
+EQ_FILES = {"left": os.path.join(EQ_FOLDER, "left.txt"), "right": os.path.join(EQ_FOLDER, "right.txt")}
+BRIDGE_EQ = os.path.join(BRIDGE_FOLDER, "eq.on")
+FLAT_FILTER_FILE = "Preamp: 0 dB\n"
 
 
 def ensure_eq_files():
-    pass
+    os.makedirs(EQ_FOLDER, exist_ok=True)
+    for path in EQ_FILES.values():
+        if not os.path.exists(path):
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(FLAT_FILTER_FILE)
 
 
 def eq_running():
-    return False
+    return os.path.exists(BRIDGE_EQ)
 
 
 def eq_on():
-    return False
+    """Switches the bridge's equalizer on; rewriting the switch file makes it reload the filter files."""
+    ensure_eq_files()
+    with open(BRIDGE_EQ, "w", encoding="utf-8") as handle:
+        handle.write("%f\n" % time.time())
+    return True
 
 
 def eq_off(keep_default=False):
-    pass
+    try:
+        os.remove(BRIDGE_EQ)
+    except OSError:
+        pass
 
 
 class LevelReader:

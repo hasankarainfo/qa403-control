@@ -363,6 +363,10 @@ Section "QA403 Control" SectionMain
   Call RemoveScreamLeftovers
   Call InstallVBCable
   Call InstallHiFiCable
+  nsExec::ExecToStack '"${PYTHON}" "$INSTDIR\app\wasapi.py" --rename'
+  Pop $0
+  Pop $1
+  !insertmacro Log "Device names, exit $0: $1"
 
   SetShellVarContext all
   CreateDirectory "${START_FOLDER}"
@@ -416,6 +420,8 @@ Section "Uninstall"
   Delete "$DESKTOP\${APP_NAME}.lnk"
   Delete "$INSTDIR\install-manifest.ini"
   RMDir "${START_FOLDER}"
+  nsExec::ExecToLog '"${PYTHON}" "$INSTDIR\app\wasapi.py" --restore'
+  Pop $0
   RMDir /r "$INSTDIR\scream"
   RMDir /r "$INSTDIR\logs"
   RMDir /r "$INSTDIR\ucrt64"

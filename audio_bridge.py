@@ -13,9 +13,21 @@ import socket
 import threading
 import time
 
+import numpy
+
 import backend_windows as settings
 import qa403_usb
+import rew_filters
 import wasapi
+
+
+def to_frames(chunk):
+    """32-bit stereo bytes to an (n, 2) array of floats in -1..1."""
+    return numpy.frombuffer(chunk, dtype="<i4").reshape(-1, 2) / 2.0 ** 31
+
+
+def to_bytes(frames):
+    return (numpy.clip(frames, -1.0, 1.0 - 2.0 ** -31) * 2.0 ** 31).astype("<i4").tobytes()
 
 PLAY_SOURCE = "CABLE Output"
 MICROPHONE_ACCESS_OFF = "microphone access is off: Settings > Privacy > Microphone (allow desktop apps)"
@@ -64,6 +76,10 @@ class Bridge:
         self.level_peaks = [0, 0]
         self.level_time = time.monotonic()
         self.level_socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.equalizers = None
+        self.eq_stamp = None
+        self.highpass_on = False
+        self.highpasses = [rew_filters.HighPass(RATE), rew_filters.HighPass(RATE)]
 
     # --- play direction: CABLE Output to the QA403 ---
 
@@ -100,10 +116,41 @@ class Bridge:
 
     # --- microphone direction: the QA403 input to Hi-Fi Cable Input ---
 
+    def update_filters(self):
+        """Loads the filter files while the EQ switch is on and reloads them when one changes; the high-pass switch."""
+        self.highpass_on = settings.read_levels()["input_highpass"] == 1
+        if not os.path.exists(settings.BRIDGE_EQ):
+            self.equalizers, self.eq_stamp = None, None
+            return
+        paths = [settings.BRIDGE_EQ] + list(settings.EQ_FILES.values())
+        stamp = tuple(os.stat(path).st_mtime_ns if os.path.exists(path) else 0 for path in paths)
+        if stamp != self.eq_stamp:
+            self.eq_stamp = stamp
+            self.equalizers = {channel: rew_filters.Equalizer(path, RATE)
+                               for channel, path in settings.EQ_FILES.items()}
+
+    def equalize(self, chunk):
+        """The left and right filter files on a device-order chunk (right first, then left)."""
+        frames = to_frames(chunk)
+        out = numpy.empty_like(frames)
+        out[:, 0] = self.equalizers["right"].process(frames[:, 0])
+        out[:, 1] = self.equalizers["left"].process(frames[:, 1])
+        return to_bytes(out)
+
+    def high_pass(self, chunk):
+        frames = to_frames(chunk)
+        out = numpy.empty_like(frames)
+        for channel in (0, 1):
+            out[:, channel] = self.highpasses[channel].process(frames[:, channel])
+        return to_bytes(out)
+
     def on_capture(self, chunk):
         """Called by the USB drain thread for each block of 32-bit stereo input samples."""
+        chunk = chunk[:len(chunk) - len(chunk) % 8]
+        if self.highpass_on:
+            chunk = self.high_pass(chunk)
         samples = array.array("i")
-        samples.frombytes(chunk[:len(chunk) - len(chunk) % 8])
+        samples.frombytes(chunk)
         if samples:
             self.level_peaks[0] = max(self.level_peaks[0], max(map(abs, samples[0::2])))
             self.level_peaks[1] = max(self.level_peaks[1], max(map(abs, samples[1::2])))
@@ -199,6 +246,7 @@ class Bridge:
                 if now - last_range >= RANGE_CHECK_SECONDS:
                     last_range = now
                     self.microphone_on = os.path.exists(settings.BRIDGE_MICROPHONE)
+                    self.update_filters()
                     changed = self.ranges()
                     if changed:
                         input_reg, output_reg = changed
@@ -213,6 +261,8 @@ class Bridge:
                         del self.play_buffer[:qa403_usb.CHUNK_SIZE]
                     else:
                         chunk = silence
+                if self.equalizers:
+                    chunk = self.equalize(chunk)
                 result = self.device.play(chunk)
                 if result not in (0, qa403_usb.ERROR_TIMEOUT):
                     break

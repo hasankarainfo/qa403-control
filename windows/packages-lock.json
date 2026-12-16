@@ -5,7 +5,8 @@
     "mingw-w64-ucrt-x86_64-python",
     "mingw-w64-ucrt-x86_64-gtk3",
     "mingw-w64-ucrt-x86_64-python-gobject",
-    "mingw-w64-ucrt-x86_64-libusb"
+    "mingw-w64-ucrt-x86_64-libusb",
+    "mingw-w64-ucrt-x86_64-python-numpy"
   ],
   "packages": [
     {
@@ -195,6 +196,18 @@
       "sha256": "bc0ae31c582e0847964b4c8c4b55bb2404a9b7ddce7ebf0b176b6693b76e0c62"
     },
     {
+      "name": "mingw-w64-ucrt-x86_64-libgfortran",
+      "version": "16.2.0-7",
+      "filename": "mingw-w64-ucrt-x86_64-libgfortran-16.2.0-7-any.pkg.tar.zst",
+      "sha256": "0546991e54fbcb42e2da8183d2929517f4b24f6e2f8c8f29dba4bc38bc91fbac"
+    },
+    {
+      "name": "mingw-w64-ucrt-x86_64-libgomp",
+      "version": "16.2.0-7",
+      "filename": "mingw-w64-ucrt-x86_64-libgomp-16.2.0-7-any.pkg.tar.zst",
+      "sha256": "ca3c10421830f19247c701bec9a2ac8f3d6514685c8c9d1733fd5c89fa2da3ef"
+    },
+    {
       "name": "mingw-w64-ucrt-x86_64-libiconv",
       "version": "1.19.1-1",
       "filename": "mingw-w64-ucrt-x86_64-libiconv-1.19.1-1-any.pkg.tar.zst",
@@ -211,6 +224,12 @@
       "version": "1.6.59-2",
       "filename": "mingw-w64-ucrt-x86_64-libpng-1.6.59-2-any.pkg.tar.zst",
       "sha256": "6cc296f5029220e1a226c4bc50294212b20ab8fcabeb00b5a002667f4a882edc"
+    },
+    {
+      "name": "mingw-w64-ucrt-x86_64-libquadmath",
+      "version": "16.2.0-7",
+      "filename": "mingw-w64-ucrt-x86_64-libquadmath-16.2.0-7-any.pkg.tar.zst",
+      "sha256": "3ad7b841a0579da5462a6f82c773a2fe9ef4b7cfb5ba98474ad9a32365b5a508"
     },
     {
       "name": "mingw-w64-ucrt-x86_64-librsvg",
@@ -291,6 +310,12 @@
       "sha256": "1b06207bdd4fb14f9d227775d29527ffc06bb75d7457a4796e00c6480677c432"
     },
     {
+      "name": "mingw-w64-ucrt-x86_64-openblas",
+      "version": "0.3.34-1",
+      "filename": "mingw-w64-ucrt-x86_64-openblas-0.3.34-1-any.pkg.tar.zst",
+      "sha256": "d9e14c9440d9aa70b6d09cdf0b8117995d181ced9c3d233ad7b62a907982add5"
+    },
+    {
       "name": "mingw-w64-ucrt-x86_64-openssl",
       "version": "4.1.1-2",
       "filename": "mingw-w64-ucrt-x86_64-openssl-4.1.1-2-any.pkg.tar.zst",
@@ -331,6 +356,12 @@
       "version": "3.58.2-1",
       "filename": "mingw-w64-ucrt-x86_64-python-gobject-3.58.2-1-any.pkg.tar.zst",
       "sha256": "afd25536937133764407f8891ba8a9a08177dff04ecd6d06444b24477ccc4971"
+    },
+    {
+      "name": "mingw-w64-ucrt-x86_64-python-numpy",
+      "version": "2.5.5-1",
+      "filename": "mingw-w64-ucrt-x86_64-python-numpy-2.5.5-1-any.pkg.tar.zst",
+      "sha256": "a78a71e2c1c105df94e4e1da58faeadbc3249210ef96b9ef5edd36eb24c7edaa"
     },
     {
       "name": "mingw-w64-ucrt-x86_64-shared-mime-info",

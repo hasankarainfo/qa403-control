@@ -101,15 +101,68 @@ def endpoints(flow):
     return found
 
 
+# The cables' ends by VB-Audio's own name: direction, the bracket part a rename keeps, and this tool's name.
+CABLE_ENDS = {
+    "CABLE Input": (RENDER, "(VB-Audio Virtual Cable)", "QA403 Output"),
+    "CABLE Output": (CAPTURE, "(VB-Audio Virtual Cable)", "QA403 bridge (internal)"),
+    "Hi-Fi Cable Input": (RENDER, "(VB-Audio Hi-Fi Cable)", "QA403 bridge (internal)"),
+    "Hi-Fi Cable Output": (CAPTURE, "(VB-Audio Hi-Fi Cable)", "QA403 Microphone"),
+}
+OTHER_END = "CABLE In 16"
+DEVICE_DESCRIPTION = PropertyKey(make_guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), 2)
+TEXT_VALUE = 31
+WRITE_ACCESS = 2
+
+
 def find(flow, prefix):
-    """The device object whose name starts with prefix (case kept), or None."""
+    """The device whose name starts with prefix; a cable end asked for by VB-Audio's name is found by its
+    direction and bracket part instead, so it is still found after a rename. None when missing."""
+    end = CABLE_ENDS.get(prefix)
     chosen = None
     for name, device in endpoints(flow):
-        if chosen is None and name.startswith(prefix):
+        if end and end[0] == flow:
+            match = name.endswith(end[1]) and not name.startswith(OTHER_END)
+        else:
+            match = name.startswith(prefix)
+        if chosen is None and match:
             chosen = device
         else:
             release(device)
     return chosen
+
+
+def set_description(device, text):
+    """Renames an endpoint's own name part (the part before the brackets)."""
+    store = ctypes.c_void_p()
+    method(device, 4, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p))(WRITE_ACCESS, ctypes.byref(store))
+    buffer = ctypes.create_unicode_buffer(text)
+    value = PropertyValue()
+    value.kind = TEXT_VALUE
+    value.pointer = ctypes.addressof(buffer)
+    method(store.value, 6, ctypes.POINTER(PropertyKey), ctypes.POINTER(PropertyValue))(
+        ctypes.byref(DEVICE_DESCRIPTION), ctypes.byref(value))
+    method(store.value, 7)()
+    release(store.value)
+
+
+def rename_ends(restore=False):
+    """Gives the cable ends this tool's names, or VB-Audio's back; returns (all done, lines for the log)."""
+    lines, done = [], True
+    for original, (flow, _bracket, ours) in CABLE_ENDS.items():
+        device = find(flow, original)
+        if not device:
+            lines.append("missing: " + original)
+            done = False
+            continue
+        text = original if restore else ours
+        try:
+            set_description(device, text)
+            lines.append("%s -> %s" % (original, text))
+        except OSError as error:
+            lines.append("%s: %s" % (original, error))
+            done = False
+        release(device)
+    return done, lines
 
 
 class Stream:
@@ -247,6 +300,10 @@ def main(arguments):
     if len(arguments) == 2 and arguments[0] == "--set-default-render":
         done = set_default_render(arguments[1])
         print(("default playback set: " if done else "missing: ") + arguments[1])
+        return 0 if done else 1
+    if arguments[:1] in (["--rename"], ["--restore"]):
+        done, lines = rename_ends(restore=arguments[0] == "--restore")
+        print("; ".join(lines))
         return 0 if done else 1
     if arguments[:1] == ["--list"]:
         for flow, title in ((RENDER, "render"), (CAPTURE, "capture")):
