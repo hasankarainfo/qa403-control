@@ -14,7 +14,12 @@ FEATURES = {"desktop", "eq", "rate", "highpass", "meter"}
 RANGE_TOOLTIP = "The driver switches the relays at once."
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LEVELS_FILE = os.path.join(HERE, "levels.conf")
+# An installed copy (under /usr) keeps the settings and filter files in ~/.config/qa403-control, where its ALSA
+# configuration points the driver; a source clone keeps them in its own folder, where install.sh points it.
+INSTALLED = HERE.startswith("/usr/")
+USER_FOLDER = os.path.join(os.path.expanduser("~"), ".config", "qa403-control")
+DATA_FOLDER = USER_FOLDER if INSTALLED else HERE
+LEVELS_FILE = os.path.join(DATA_FOLDER, "levels.conf")
 REW_SOUND_CONFIG = os.path.join(HERE, "rew-asound.conf")
 
 VENDOR_ID = "16c0"
@@ -80,6 +85,7 @@ def read_levels():
 
 def write_levels(values):
     """The driver reads the ranges and the input high-pass; the sample rate is this window's own."""
+    os.makedirs(DATA_FOLDER, exist_ok=True)
     temporary = LEVELS_FILE + ".tmp"
     with open(temporary, "w", encoding="utf-8") as handle:
         for key in LEVEL_KEYS:
@@ -169,7 +175,7 @@ def desktop_off():
 # channel in the Equalizer APO text format that REW exports (eq/left.txt, eq/right.txt).
 # The same files can later hold a crossover filter per driver channel.
 
-EQ_FOLDER = os.path.join(HERE, "eq")
+EQ_FOLDER = os.path.join(DATA_FOLDER, "eq")
 EQ_FILES = {"left": os.path.join(EQ_FOLDER, "left.txt"), "right": os.path.join(EQ_FOLDER, "right.txt")}
 EQ_CONFIG = os.path.join(EQ_FOLDER, "qa403-eq.conf")
 EQ_SINK = "qa403-eq"
@@ -331,9 +337,24 @@ class LevelReader:
             GLib.idle_add(self.on_levels, left / 2 ** 31, right / 2 ** 31)
 
 
+def share_filter_files():
+    """A source clone copies its REW filter files to the user folder once, when that has none, for an installed copy."""
+    if INSTALLED:
+        return
+    target = os.path.join(USER_FOLDER, "eq")
+    if any(os.path.exists(os.path.join(target, name)) for name in ("left.txt", "right.txt")):
+        return
+    sources = [path for path in EQ_FILES.values() if os.path.exists(path)]
+    if sources:
+        os.makedirs(target, exist_ok=True)
+        for path in sources:
+            shutil.copy2(path, target)
+
+
 def startup():
-    """Rewrite on every start, so an older file gains the keys added since."""
+    """Rewrite on every start, so an older file gains the keys added since; share the filter files once."""
     write_levels(read_levels())
+    share_filter_files()
 
 
 def on_open():
