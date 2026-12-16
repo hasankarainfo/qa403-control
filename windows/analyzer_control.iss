@@ -27,6 +27,7 @@ Source: "{#RedistDir}\ASIO401-setup.exe"; DestDir: "{tmp}"; Flags: deleteafterin
 Source: "{#RedistDir}\ASIO401-LICENSE.txt"; DestDir: "{app}\licenses"
 Source: "{#RedistDir}\ASIO401-source.txt"; DestDir: "{app}\licenses"
 Source: "{#NoticeFile}"; DestDir: "{app}\licenses"; DestName: "NOTICE.txt"
+Source: "{#NoticeFile}\..\..\LICENSE"; DestDir: "{app}\licenses"; DestName: "LICENSE.txt"
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"
