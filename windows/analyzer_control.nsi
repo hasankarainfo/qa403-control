@@ -55,6 +55,10 @@ Var RadioClean
 Var FinishText
 Var LogHandle
 Var CableMissing
+Var VBCableMissing
+Var HiFiMissing
+Var OpenCablePage
+!define CABLE_DOWNLOAD_PAGE "https://vb-audio.com/Cable/"
 
 !define MUI_FINISHPAGE_TEXT "$FinishText"
 Page custom ModePage ModePageLeave
@@ -65,6 +69,7 @@ Page custom CreditPage
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
+Page custom CablesPage CablesPageLeave
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -258,6 +263,7 @@ Function CheckCables
   ${Else}
     !insertmacro Log "VB-CABLE: not installed (not included; ${VBCABLE_SITE})."
     StrCpy $CableMissing "$CableMissing VB-CABLE,"
+    StrCpy $VBCableMissing 1
   ${EndIf}
   StrCpy $1 "--has-render"
   StrCpy $2 "Hi-Fi Cable Input"
@@ -268,6 +274,40 @@ Function CheckCables
   ${Else}
     !insertmacro Log "Hi-Fi Cable: not installed (not included; ${VBCABLE_SITE})."
     StrCpy $CableMissing "$CableMissing Hi-Fi Cable,"
+    StrCpy $HiFiMissing 1
+  ${EndIf}
+FunctionEnd
+
+; Shown after the install only when a cable is missing: what each missing cable is for and how to install it.
+; Leaving it with the box ticked opens VB-Audio's download page; nothing of VB-Audio's is downloaded or run here.
+Function CablesPage
+  ${If} $CableMissing == ""
+    Abort
+  ${EndIf}
+  nsDialogs::Create 1018
+  Pop $0
+  ${If} $VBCableMissing == 1
+    ${NSD_CreateLabel} 0 0 100% 20u "VB-CABLE is missing: it carries Windows sound through the QA403."
+    Pop $0
+  ${EndIf}
+  ${If} $HiFiMissing == 1
+    ${NSD_CreateLabel} 0 22u 100% 20u "Hi-Fi Cable is missing: it makes the QA403 a microphone in other programs."
+    Pop $0
+  ${EndIf}
+  ${NSD_CreateLabel} 0 46u 100% 20u "On VB-Audio's page download each missing cable, extract the archive and run its setup as administrator."
+  Pop $0
+  ${NSD_CreateLabel} 0 68u 100% 20u "Then restart Windows; QA403 Control finds the cables."
+  Pop $0
+  ${NSD_CreateCheckbox} 0 94u 100% 12u "Open VB-Audio's download page"
+  Pop $OpenCablePage
+  ${NSD_Check} $OpenCablePage
+  nsDialogs::Show
+FunctionEnd
+
+Function CablesPageLeave
+  ${NSD_GetState} $OpenCablePage $0
+  ${If} $0 == ${BST_CHECKED}
+    ExecShell "open" "${CABLE_DOWNLOAD_PAGE}"
   ${EndIf}
 FunctionEnd
 

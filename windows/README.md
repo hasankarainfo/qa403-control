@@ -20,6 +20,8 @@ python3 cross_build.py --cache <download folder outside the repository>
 
 The installer does not include, download or install VB-Audio's virtual cables (VB-CABLE and Hi-Fi Cable). Install
 them yourself from https://vb-cable.com if you want them; the installer only detects them and logs what it found.
+When a cable is missing, a page after the install says what it is for and, with its box ticked, opens VB-Audio's
+download page (https://vb-audio.com/Cable/).
 
 - Without the cables: the window, the input and output ranges, and REW over ASIO401 work.
 - VB-CABLE is needed for Windows sound (YouTube, any program) through the QA403.
