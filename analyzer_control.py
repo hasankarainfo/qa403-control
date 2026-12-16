@@ -444,6 +444,11 @@ class ControlWindow(Gtk.Window):
         self.show_filter_counts()
 
         self.connect("destroy", self.on_close)
+        # on opening, desktop sound is switched on as if its button were pressed
+        if device_present() and not analyzer_nodes():
+            desktop_on()
+            if not analyzer_nodes():
+                self.message_label.set_text("PipeWire did not accept the device. Is the one-time setup done?")
         self.refresh()
         GLib.timeout_add_seconds(2, self.refresh)
 
