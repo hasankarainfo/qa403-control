@@ -321,7 +321,26 @@ class ControlWindow(Gtk.Window):
         Gtk.main_quit()
 
 
+ICON_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "qa403_icon.svg")
+APP_ID = "SpeakerLab.QA403Control"
+
+
+def set_identity():
+    """Our icon on every window; on Windows also a taskbar identity of its own instead of pythonw's."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
+        except (AttributeError, OSError):
+            pass
+    try:
+        Gtk.Window.set_default_icon_from_file(ICON_FILE)
+    except GLib.Error:
+        pass
+
+
 def main():
+    set_identity()
     backend.startup()
     window = ControlWindow()
     window.show_all()

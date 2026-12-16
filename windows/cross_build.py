@@ -256,7 +256,36 @@ def write_file_list():
     print("manifest:", len(files) - 1, "files in", len(units), "units")
 
 
+ICON_SIZES = (16, 32, 48, 256)
+
+
+def write_icon():
+    """Copies the SVG icon into the tree and renders it into app/qa403.ico (one PNG image per size)."""
+    import struct
+    import gi
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import GdkPixbuf
+    source = os.path.join(TOOL, "qa403_icon.svg")
+    app = os.path.join(TREE, "app")
+    shutil.copy2(source, app)
+    images = []
+    for size in ICON_SIZES:
+        pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_size(source, size, size)
+        _ok, data = pixbuf.save_to_bufferv("png", [], [])
+        images.append((size, bytes(data)))
+    directory, blobs = b"", b""
+    offset = 6 + 16 * len(images)
+    for size, data in images:
+        directory += struct.pack("<BBBBHHII", size % 256, size % 256, 0, 0, 1, 32, len(data), offset + len(blobs))
+        blobs += data
+    target = os.path.join(app, "qa403.ico")
+    with open(target + ".tmp", "wb") as handle:
+        handle.write(struct.pack("<HHH", 0, 1, len(images)) + directory + blobs)
+    os.replace(target + ".tmp", target)
+
+
 def run_makensis(lock, cache):
+    write_icon()
     write_file_list()
     os.makedirs(OUTPUT, exist_ok=True)
     asio = lock["asio401"]

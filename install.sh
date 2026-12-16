@@ -55,7 +55,7 @@ Type=Application
 Name=QA403 Control
 Comment=Switch the analyzer between desktop sound and direct measurement, set its ranges
 Exec=python3 $HERE/analyzer_control.py
-Icon=audio-card
+Icon=$HERE/qa403_icon.svg
 Terminal=false
 Categories=AudioVideo;Audio;
 DESKTOP

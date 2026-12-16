@@ -28,6 +28,9 @@ Unicode true
 !endif
 !define START_FOLDER "$SMPROGRAMS\SpeakerLab"
 !define PYTHONW "$INSTDIR\ucrt64\bin\pythonw.exe"
+!define APP_ICON "$INSTDIR\app\qa403.ico"
+!define MUI_ICON "${TREE}\app\qa403.ico"
+!define MUI_UNICON "${TREE}\app\qa403.ico"
 
 Name "${APP_NAME}"
 OutFile "${OUTFILE}"
@@ -208,9 +211,9 @@ Section "Install"
   SetShellVarContext all
   CreateDirectory "${START_FOLDER}"
   SetOutPath "$INSTDIR\app"
-  CreateShortcut "${START_FOLDER}\${APP_NAME}.lnk" "${PYTHONW}" '"$INSTDIR\app\analyzer_control.py"' "${PYTHONW}" 0
-  CreateShortcut "$SMSTARTUP\QA403 sound bridge.lnk" "${PYTHONW}" '"$INSTDIR\app\scream_bridge.py"' "${PYTHONW}" 0
-  CreateShortcut "${START_FOLDER}\Uninstall ${APP_NAME}.lnk" "$INSTDIR\Uninstall.exe"
+  CreateShortcut "${START_FOLDER}\${APP_NAME}.lnk" "${PYTHONW}" '"$INSTDIR\app\analyzer_control.py"' "${APP_ICON}" 0
+  CreateShortcut "$SMSTARTUP\QA403 sound bridge.lnk" "${PYTHONW}" '"$INSTDIR\app\scream_bridge.py"' "${APP_ICON}" 0
+  CreateShortcut "${START_FOLDER}\Uninstall ${APP_NAME}.lnk" "$INSTDIR\Uninstall.exe" "" "${APP_ICON}" 0
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayName" "${APP_NAME}"
