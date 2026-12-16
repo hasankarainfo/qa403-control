@@ -1,0 +1,16 @@
+QA403 Control - third-party components
+
+ASIO401 (https://github.com/dechamps/ASIO401), by Etienne Dechamps.
+  Shipped unmodified; its own installer is run when ASIO401 is not installed.
+  Licence: see ASIO401-LICENSE.txt in this folder; the exact release is named in ASIO401-source.txt.
+  ASIO is a trademark and software of Steinberg Media Technologies GmbH.
+  QA403 Control is not affiliated with or endorsed by Steinberg.
+
+GTK 3, GLib, Pango, cairo and their libraries (https://www.gtk.org) - GNU LGPL 2.1 or later.
+PyGObject (https://pygobject.gnome.org) - GNU LGPL 2.1 or later.
+Python (https://www.python.org) - Python Software Foundation License.
+  These libraries are shipped as built by MSYS2 (https://www.msys2.org); their sources are
+  available from the MSYS2 package repositories.
+Packaged with PyInstaller (https://pyinstaller.org) - GPL 2 with the bootloader exception.
+
+QA403 is a product of QuantAsylum; QA403 Control is not affiliated with QuantAsylum.

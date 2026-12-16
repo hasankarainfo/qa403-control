@@ -1,0 +1,238 @@
+"""Windows back end: the QA403 through the ASIO401 driver; ranges go to ASIO401.toml, REW opens the device."""
+import ctypes
+import os
+import re
+import shutil
+import subprocess
+from ctypes import wintypes
+
+PLATFORM = "windows"
+FEATURES = set()
+RANGE_TOOLTIP = "ASIO401 reads this when REW opens the device again."
+UNAVAILABLE_TOOLTIP = "Not yet available on Windows."
+
+HARDWARE_ID = "VID_16C0&PID_4E39"
+ASIO401_REGISTRY_KEY = r"SOFTWARE\ASIO\ASIO401"
+CONFIG_FILE = os.path.join(os.path.expanduser("~"), "ASIO401.toml")
+INPUT_KEY = "fullScaleInputLevelDBV"
+OUTPUT_KEY = "fullScaleOutputLevelDBV"
+
+RATE_CHOICES = [("auto", "Set in REW")]
+
+INPUT_RANGES = [
+    (0, "+42 dBV (least sensitive)"),
+    (1, "+36 dBV"),
+    (2, "+30 dBV"),
+    (3, "+24 dBV"),
+    (4, "+18 dBV"),
+    (5, "+12 dBV"),
+    (6, "+6 dBV"),
+    (7, "0 dBV (most sensitive)"),
+]
+INPUT_DBV = {0: 42.0, 1: 36.0, 2: 30.0, 3: 24.0, 4: 18.0, 5: 12.0, 6: 6.0, 7: 0.0}
+OUTPUT_RANGES = [
+    (0, "-12 dBV (lowest)"),
+    (1, "-2 dBV"),
+    (2, "+8 dBV"),
+    (3, "+18 dBV (highest)"),
+]
+OUTPUT_DBV = {0: -12.0, 1: -2.0, 2: 8.0, 3: 18.0}
+OUTPUT_CONFIRM_FROM = 2
+
+DEFAULT_LEVELS = {"input_range": 0, "output_range": 0, "input_highpass": 1, "sample_rate": "auto"}
+
+REW_CANDIDATES = [
+    os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "REW", "roomeqwizard.exe"),
+    os.path.join(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"), "REW", "roomeqwizard.exe"),
+    os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "REW", "roomeqwizard.exe"),
+]
+
+
+# ---------- ASIO401 configuration file ----------
+
+def _number(text):
+    try:
+        return float(text.split("#", 1)[0].strip())
+    except ValueError:
+        return None
+
+
+def read_levels():
+    values = dict(DEFAULT_LEVELS)
+    try:
+        with open(CONFIG_FILE, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+    except OSError:
+        return values
+    for line in lines:
+        key, _, value = line.partition("=")
+        number = _number(value)
+        for name, field, table in ((INPUT_KEY, "input_range", INPUT_DBV), (OUTPUT_KEY, "output_range", OUTPUT_DBV)):
+            if key.strip() == name and number is not None:
+                for index, level in table.items():
+                    if level == number:
+                        values[field] = index
+    return values
+
+
+def write_levels(values):
+    """Writes the two range keys into ASIO401.toml and keeps every other line of the file."""
+    wanted = {INPUT_KEY: INPUT_DBV[values["input_range"]], OUTPUT_KEY: OUTPUT_DBV[values["output_range"]]}
+    try:
+        with open(CONFIG_FILE, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+    except OSError:
+        lines = []
+    kept, written = [], set()
+    for line in lines:
+        match = re.match(r"\s*([A-Za-z0-9_]+)\s*=", line)
+        name = match.group(1) if match else None
+        if name in wanted:
+            if name not in written:
+                kept.append("%s = %+.1f" % (name, wanted[name]))
+                written.add(name)
+            continue
+        kept.append(line)
+    for name, level in wanted.items():
+        if name not in written:
+            kept.append("%s = %+.1f" % (name, level))
+    temporary = CONFIG_FILE + ".tmp"
+    with open(temporary, "w", encoding="utf-8") as handle:
+        handle.write("\n".join(kept) + "\n")
+    os.replace(temporary, CONFIG_FILE)
+
+
+def apply_rate(_choice):
+    """The rate is chosen by the ASIO host (REW)."""
+
+
+# ---------- device and driver ----------
+
+class _DeviceInfo(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("ClassGuid", ctypes.c_byte * 16),
+                ("DevInst", wintypes.DWORD), ("Reserved", ctypes.c_void_p)]
+
+
+def device_present():
+    """True when a QA403 is plugged in, by its USB hardware id."""
+    try:
+        setupapi = ctypes.WinDLL("setupapi", use_last_error=True)
+    except (AttributeError, OSError):
+        return False
+    setupapi.SetupDiGetClassDevsW.restype = ctypes.c_void_p
+    setupapi.SetupDiGetClassDevsW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR, wintypes.HWND, wintypes.DWORD]
+    setupapi.SetupDiEnumDeviceInfo.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(_DeviceInfo)]
+    setupapi.SetupDiGetDeviceInstanceIdW.argtypes = [ctypes.c_void_p, ctypes.POINTER(_DeviceInfo),
+                                                     wintypes.LPWSTR, wintypes.DWORD, ctypes.c_void_p]
+    setupapi.SetupDiDestroyDeviceInfoList.argtypes = [ctypes.c_void_p]
+    digcf_present, digcf_allclasses = 0x2, 0x4
+    handle = setupapi.SetupDiGetClassDevsW(None, "USB", None, digcf_present | digcf_allclasses)
+    if not handle or handle == ctypes.c_void_p(-1).value:
+        return False
+    try:
+        info = _DeviceInfo()
+        info.cbSize = ctypes.sizeof(_DeviceInfo)
+        buffer = ctypes.create_unicode_buffer(512)
+        index = 0
+        while setupapi.SetupDiEnumDeviceInfo(handle, index, ctypes.byref(info)):
+            if setupapi.SetupDiGetDeviceInstanceIdW(handle, ctypes.byref(info), buffer, 512, None):
+                if HARDWARE_ID in buffer.value.upper():
+                    return True
+            index += 1
+        return False
+    finally:
+        setupapi.SetupDiDestroyDeviceInfoList(handle)
+
+
+def asio401_installed():
+    try:
+        import winreg
+    except ImportError:
+        return False
+    for view in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
+        try:
+            winreg.CloseKey(winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, ASIO401_REGISTRY_KEY, 0,
+                                           winreg.KEY_READ | view))
+            return True
+        except OSError:
+            continue
+    return False
+
+
+def driver_problem():
+    """Short text when the driver side is not ready, else None."""
+    return None if asio401_installed() else "ASIO401 not installed"
+
+
+# ---------- desktop sound and equalizer: not on Windows yet ----------
+
+EQ_FILES = {}
+
+
+def analyzer_nodes():
+    return {}
+
+
+def desktop_on():
+    pass
+
+
+def desktop_off():
+    pass
+
+
+def ensure_eq_files():
+    pass
+
+
+def eq_running():
+    return False
+
+
+def eq_on():
+    return False
+
+
+def eq_off(keep_default=False):
+    pass
+
+
+class LevelReader:
+    """The level meter needs desktop sound; on Windows it stays empty."""
+
+    def __init__(self, on_levels):
+        self.on_levels = on_levels
+
+    def start(self):
+        pass
+
+    def stop(self):
+        pass
+
+
+# ---------- REW ----------
+
+def find_rew():
+    for candidate in ["roomeqwizard"] + REW_CANDIDATES:
+        path = shutil.which(candidate) if os.sep not in candidate else candidate
+        if path and os.path.isfile(path):
+            return path
+    return None
+
+
+def startup():
+    pass
+
+
+def on_open():
+    return None
+
+
+def start_rew():
+    """Starts REW; ASIO401 is chosen inside REW."""
+    program = find_rew()
+    if not program:
+        return None, "REW not found. Install it, then try again."
+    flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    process = subprocess.Popen([program], creationflags=flags)
+    return process, "In REW choose the ASIO driver ASIO401."
