@@ -272,12 +272,34 @@ Function InstallVBCable
   ${EndIf}
   ${If} $0 != 1
     StrCpy $CableMissing "$CableMissing VB-CABLE"
+  ${Else}
+    StrCpy $R9 1
   ${EndIf}
   SetOutPath "$INSTDIR"
 FunctionEnd
 
-; Hi-Fi Cable is downloaded from vb-audio.com (its hash pinned at build time), then its own setup runs.
+; Makes "CABLE Input" (stereo) Windows' default playback device when this installer just installed VB-CABLE
+; ($R9 = 1) or when the default is "CABLE In 16 Ch".
+Function SetCableDefault
+  ${If} $R9 != 1
+    nsExec::ExecToStack '"${PYTHON}" "$INSTDIR\app\wasapi.py" --default-starts "CABLE In 16 Ch"'
+    Pop $8
+    Pop $9
+    !insertmacro Log "Default playback device, exit $8: $9"
+    ${If} $8 != "0"
+      Return
+    ${EndIf}
+  ${EndIf}
+  nsExec::ExecToStack '"${PYTHON}" "$INSTDIR\app\wasapi.py" --set-default-render "CABLE Input"'
+  Pop $8
+  Pop $9
+  !insertmacro Log "Default playback device set, exit $8: $9"
+FunctionEnd
+
+; Hi-Fi Cable: the pinned zip next to this installer when it is there and its hash matches, else downloaded
+; from vb-audio.com (same hash checked), then its own setup runs.
 Function InstallHiFiCable
+  Call SetCableDefault
   StrCpy $1 "--has-render"
   StrCpy $2 "Hi-Fi Cable Input"
   Call EndpointPresent
@@ -286,9 +308,9 @@ Function InstallHiFiCable
     Return
   ${EndIf}
   InitPluginsDir
-  !insertmacro Log "Hi-Fi Cable: downloading ${HIFI_URL}"
+  !insertmacro Log "Hi-Fi Cable: looking for $EXEDIR\${HIFI_ARCHIVE}, else downloading ${HIFI_URL}"
   ${DisableX64FSRedirection}
-  nsExec::ExecToStack `"${POWERSHELL}" -NoProfile -ExecutionPolicy Bypass -Command "$$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol='Tls12'; Invoke-WebRequest -UseBasicParsing -Uri '${HIFI_URL}' -OutFile '$PLUGINSDIR\hifi.zip'; if ((Get-FileHash '$PLUGINSDIR\hifi.zip' -Algorithm SHA256).Hash -ne '${HIFI_SHA256}') { 'sha256 mismatch'; exit 3 }; Expand-Archive -Force '$PLUGINSDIR\hifi.zip' '$PLUGINSDIR\hifi'; 'downloaded and unpacked'"`
+  nsExec::ExecToStack `"${POWERSHELL}" -NoProfile -ExecutionPolicy Bypass -Command "$$ErrorActionPreference='Stop'; $$zip='$PLUGINSDIR\hifi.zip'; $$local='$EXEDIR\${HIFI_ARCHIVE}'; if ((Test-Path $$local) -and ((Get-FileHash $$local -Algorithm SHA256).Hash -eq '${HIFI_SHA256}')) { Copy-Item $$local $$zip; 'using the file next to the installer' } else { [Net.ServicePointManager]::SecurityProtocol='Tls12'; Invoke-WebRequest -UseBasicParsing -Uri '${HIFI_URL}' -OutFile $$zip; 'downloaded' }; if ((Get-FileHash $$zip -Algorithm SHA256).Hash -ne '${HIFI_SHA256}') { 'sha256 mismatch'; exit 3 }; Expand-Archive -Force $$zip '$PLUGINSDIR\hifi'; 'unpacked'"`
   Pop $5
   Pop $6
   ${EnableX64FSRedirection}
@@ -377,7 +399,7 @@ SectionEnd
 
 Section "-Finish"
   ${If} $CableMissing != ""
-    StrCpy $FinishText "${APP_NAME} is installed, but not found:$CableMissing. A restart may be needed.$\r$\nLog: ${LOG_FILE}"
+    StrCpy $FinishText "${APP_NAME} is installed, but not found:$CableMissing. A restart may be needed.$\r$\nWithout internet: keep ${HIFI_ARCHIVE} next to the installer.$\r$\nLog: ${LOG_FILE}"
     !insertmacro Log "Missing after setup:$CableMissing"
   ${EndIf}
   StrCpy $FinishText "$FinishText$\r$\n$\r$\nVB-CABLE by VB-Audio is donationware: ${VBCABLE_SITE}"

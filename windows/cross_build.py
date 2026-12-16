@@ -287,6 +287,9 @@ def write_icon():
 
 def run_makensis(lock, cache):
     write_icon()
+    os.makedirs(OUTPUT, exist_ok=True)
+    hifi = lock["hificable"]
+    shutil.copy2(cached(cache, hifi["archive"], hifi["url"], hifi["sha256"]), os.path.join(OUTPUT, hifi["archive"]))
     write_file_list()
     os.makedirs(OUTPUT, exist_ok=True)
     asio = lock["asio401"]
@@ -296,6 +299,7 @@ def run_makensis(lock, cache):
                              "-DVBCABLE_DIR=" + VBCABLE_DIR,
                              "-DHIFI_URL=" + lock["hificable"]["url"],
                              "-DHIFI_SHA256=" + lock["hificable"]["sha256"],
+                             "-DHIFI_ARCHIVE=" + lock["hificable"]["archive"],
                              "-DAPP_VERSION=" + lock["app_version"], "-DOUTFILE=" + outfile, NSIS_SCRIPT],
                             capture_output=True, text=True)
     sys.stdout.write(result.stdout[-3000:])

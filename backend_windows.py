@@ -180,7 +180,7 @@ def driver_problem():
     if not asio401_installed():
         return "ASIO401 not installed"
     problems = bridge_status().get("problems") or []
-    return problems[0] if problems else None
+    return "\n".join(problems) if problems else None
 
 
 # ---------- desktop sound: the Scream bridge ----------

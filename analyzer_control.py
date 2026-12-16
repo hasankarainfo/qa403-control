@@ -167,8 +167,11 @@ class ControlWindow(Gtk.Window):
         present = backend.device_present()
         problem = backend.driver_problem()
         if problem:
-            self.device_label.set_markup("<span foreground='#e05050'>%s</span>" % GLib.markup_escape_text(problem))
+            short = "; ".join(line.split(":")[0] for line in problem.splitlines())
+            self.device_label.set_markup("<span foreground='#e05050'>%s</span>" % GLib.markup_escape_text(short))
+            self.device_label.set_tooltip_text(problem)
         else:
+            self.device_label.set_tooltip_text(None)
             self.device_label.set_markup(
                 "<span foreground='#5cbf6a'>device found</span>" if present
                 else "<span foreground='#e05050'>device not connected</span>")

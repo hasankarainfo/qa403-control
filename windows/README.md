@@ -18,6 +18,9 @@ python3 cross_build.py --cache <download folder outside the repository>
 
 ## Install (Windows)
 
+`build/output/` holds two files: the installer EXE and VB-Audio's Hi-Fi Cable zip, unmodified. On a PC without
+internet keep them together in one folder: the installer uses the zip instead of downloading it.
+
 1. Double-click `QA403Control-Setup-0.1.0.exe` and accept the administrator prompt.
 2. If ASIO401 is not installed, its own installer opens during setup: finish it.
 3. Start menu: **SpeakerLab > QA403 Control** (starts the window with `pythonw`, no console).

@@ -18,6 +18,7 @@ import qa403_usb
 import wasapi
 
 PLAY_SOURCE = "CABLE Output"
+MICROPHONE_ACCESS_OFF = "microphone access is off: Settings > Privacy > Microphone (allow desktop apps)"
 MICROPHONE_TARGET = "Hi-Fi Cable Input"
 RATE = 48000
 RANGE_CHECK_SECONDS = 0.25
@@ -74,8 +75,13 @@ class Bridge:
                 try:
                     stream = wasapi.Stream(wasapi.CAPTURE, PLAY_SOURCE, RATE)
                     self.problems.pop("play", None)
-                except (LookupError, OSError):
+                except LookupError:
                     self.problems["play"] = "VB-CABLE not found"
+                except PermissionError:
+                    self.problems["play"] = MICROPHONE_ACCESS_OFF
+                except OSError as error:
+                    self.problems["play"] = "VB-CABLE: %s" % error
+                if stream is None:
                     time.sleep(RETRY_SECONDS)
                     continue
             try:

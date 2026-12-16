@@ -185,8 +185,69 @@ class Stream:
         self.service = self.client = self.device = None
 
 
+POLICY_CLASS = make_guid("870AF99C-171D-4F9E-AF0D-E63DF40C2BC9")
+POLICY_INTERFACE = make_guid("F8679F50-850A-41CF-9C72-430F290290C8")
+
+
+def friendly_name(device):
+    store = ctypes.c_void_p()
+    method(device, 4, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p))(0, ctypes.byref(store))
+    value = PropertyValue()
+    method(store.value, 5, ctypes.POINTER(PropertyKey), ctypes.POINTER(PropertyValue))(
+        ctypes.byref(FRIENDLY_NAME), ctypes.byref(value))
+    name = ctypes.wstring_at(value.pointer) if value.pointer else ""
+    ctypes.OleDLL("ole32").PropVariantClear(ctypes.byref(value))
+    release(store.value)
+    return name
+
+
+def create(class_guid, interface_guid):
+    instance = ctypes.c_void_p()
+    ctypes.OleDLL("ole32").CoCreateInstance(ctypes.byref(class_guid), None, CONTEXT_ALL,
+                                            ctypes.byref(interface_guid), ctypes.byref(instance))
+    return instance.value
+
+
+def default_render_name():
+    """The name of Windows' default playback device."""
+    enumerator = create(ENUMERATOR_CLASS, ENUMERATOR_INTERFACE)
+    device = ctypes.c_void_p()
+    method(enumerator, 4, ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_void_p))(
+        RENDER, 0, ctypes.byref(device))
+    name = friendly_name(device.value)
+    release(device.value)
+    release(enumerator)
+    return name
+
+
+def set_default_render(prefix):
+    """Makes the playback device whose name starts with prefix the default for every role."""
+    device = find(RENDER, prefix)
+    if not device:
+        return False
+    identity = ctypes.c_void_p()
+    method(device, 5, ctypes.POINTER(ctypes.c_void_p))(ctypes.byref(identity))
+    policy = create(POLICY_CLASS, POLICY_INTERFACE)
+    setter = method(policy, 13, ctypes.c_wchar_p, ctypes.c_int)
+    text = ctypes.wstring_at(identity.value)
+    for role in (0, 1, 2):
+        setter(text, role)
+    release(policy)
+    ctypes.windll.ole32.CoTaskMemFree(identity)
+    release(device)
+    return True
+
+
 def main(arguments):
     start_com()
+    if len(arguments) == 2 and arguments[0] == "--default-starts":
+        name = default_render_name()
+        print("default playback: " + name)
+        return 0 if name.startswith(arguments[1]) else 1
+    if len(arguments) == 2 and arguments[0] == "--set-default-render":
+        done = set_default_render(arguments[1])
+        print(("default playback set: " if done else "missing: ") + arguments[1])
+        return 0 if done else 1
     if arguments[:1] == ["--list"]:
         for flow, title in ((RENDER, "render"), (CAPTURE, "capture")):
             for name, device in endpoints(flow):
