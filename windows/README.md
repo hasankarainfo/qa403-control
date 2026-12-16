@@ -5,7 +5,7 @@
 Needs python3, zstd and NSIS (`makensis`); no Wine, no MinGW compiler.
 
 ```
-cd SpeakerLab/lab/analyzer/windows
+cd qa403-control/windows
 python3 cross_build.py --cache <download folder outside the repository>
 ```
 

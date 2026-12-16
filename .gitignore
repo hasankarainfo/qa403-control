@@ -1,0 +1,10 @@
+# Written by `setup gitignore` from the layout data; re-running it adds a missing line and
+# keeps every other line.
+
+.agentops/state/
+.agentops/stats/
+.agentops/agents/*/tmp/
+.agentops/agents/*/state/
+vendor/*/node_modules/
+*.tmp
+*.tmp-*
