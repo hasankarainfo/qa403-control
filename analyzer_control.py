@@ -157,6 +157,13 @@ def desktop_on():
         subprocess.run(["pw-cli", "create-node", "adapter",
                         node_properties("api.alsa.pcm.source", INPUT_NODE, "QA403 input", "Audio/Source")],
                        capture_output=True, text=True, timeout=10)
+    # the analyzer input becomes the system microphone, so every program records from it
+    for _ in range(20):
+        if INPUT_NODE in subprocess.run(["pactl", "list", "short", "sources"],
+                                        capture_output=True, text=True, timeout=10).stdout:
+            subprocess.run(["pactl", "set-default-source", INPUT_NODE], capture_output=True, timeout=10)
+            return
+        GLib.usleep(100000)
 
 
 def desktop_off():
