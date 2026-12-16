@@ -1,21 +1,31 @@
-"""Windows back end: the QA403 through the ASIO401 driver; ranges go to ASIO401.toml, REW opens the device."""
+"""Windows back end: the QA403 through ASIO401 for REW, and the Scream sound bridge for Windows sound."""
 import ctypes
+import json
 import os
 import re
 import shutil
 import subprocess
+import sys
+import time
 from ctypes import wintypes
 
 PLATFORM = "windows"
-FEATURES = set()
-RANGE_TOOLTIP = "ASIO401 reads this when REW opens the device again."
+FEATURES = {"desktop"}
+RANGE_TOOLTIP = "Switched at once while the sound bridge plays; ASIO401 reads it when REW opens the device."
 UNAVAILABLE_TOOLTIP = "Not yet available on Windows."
+DESKTOP_FAILED = "The sound bridge did not start. Is Scream installed?"
+DESKTOP_USAGE = "in use by: Windows sound (Scream bridge)"
 
 HARDWARE_ID = "VID_16C0&PID_4E39"
 ASIO401_REGISTRY_KEY = r"SOFTWARE\ASIO\ASIO401"
+SCREAM_REGISTRY_KEY = r"SYSTEM\CurrentControlSet\Services\Scream"
 CONFIG_FILE = os.path.join(os.path.expanduser("~"), "ASIO401.toml")
 INPUT_KEY = "fullScaleInputLevelDBV"
 OUTPUT_KEY = "fullScaleOutputLevelDBV"
+BRIDGE_FOLDER = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "QA403Control")
+BRIDGE_STATUS = os.path.join(BRIDGE_FOLDER, "bridge.json")
+BRIDGE_STOP = os.path.join(BRIDGE_FOLDER, "bridge.stop")
+BRIDGE_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scream_bridge.py")
 
 RATE_CHOICES = [("auto", "Set in REW")]
 
@@ -103,10 +113,10 @@ def write_levels(values):
 
 
 def apply_rate(_choice):
-    """The rate is chosen by the ASIO host (REW)."""
+    """The rate is chosen by the ASIO host (REW) or by the Scream stream."""
 
 
-# ---------- device and driver ----------
+# ---------- device and drivers ----------
 
 class _DeviceInfo(ctypes.Structure):
     _fields_ = [("cbSize", wintypes.DWORD), ("ClassGuid", ctypes.c_byte * 16),
@@ -144,41 +154,86 @@ def device_present():
         setupapi.SetupDiDestroyDeviceInfoList(handle)
 
 
-def asio401_installed():
+def registry_key_exists(path):
     try:
         import winreg
     except ImportError:
         return False
     for view in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
         try:
-            winreg.CloseKey(winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, ASIO401_REGISTRY_KEY, 0,
-                                           winreg.KEY_READ | view))
+            winreg.CloseKey(winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path, 0, winreg.KEY_READ | view))
             return True
         except OSError:
             continue
     return False
 
 
+def asio401_installed():
+    return registry_key_exists(ASIO401_REGISTRY_KEY)
+
+
 def driver_problem():
     """Short text when the driver side is not ready, else None."""
-    return None if asio401_installed() else "ASIO401 not installed"
+    if not asio401_installed():
+        return "ASIO401 not installed"
+    if not registry_key_exists(SCREAM_REGISTRY_KEY):
+        return "Scream not installed"
+    return None
 
 
-# ---------- desktop sound and equalizer: not on Windows yet ----------
+# ---------- desktop sound: the Scream bridge ----------
 
-EQ_FILES = {}
+def bridge_status():
+    try:
+        with open(BRIDGE_STATUS, encoding="utf-8") as handle:
+            status = json.load(handle)
+    except (OSError, ValueError):
+        return {}
+    if status.get("state") == "stopped" or time.time() - status.get("time", 0) > 3:
+        return {}
+    return status
 
 
 def analyzer_nodes():
-    return {}
+    """The running bridge, by its process id; empty when Windows sound does not reach the QA403."""
+    status = bridge_status()
+    return {"bridge": status["pid"]} if status else {}
+
+
+def wait_for(condition, seconds=4.0):
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        if condition():
+            return True
+        time.sleep(0.2)
+    return False
 
 
 def desktop_on():
-    pass
+    if bridge_status():
+        return
+    try:
+        os.remove(BRIDGE_STOP)
+    except OSError:
+        pass
+    pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+    flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    subprocess.Popen([pythonw, BRIDGE_SCRIPT], creationflags=flags, close_fds=True)
+    wait_for(lambda: bool(bridge_status()))
 
 
 def desktop_off():
-    pass
+    if not bridge_status():
+        return
+    os.makedirs(BRIDGE_FOLDER, exist_ok=True)
+    with open(BRIDGE_STOP, "w", encoding="utf-8") as handle:
+        handle.write("stop\n")
+    wait_for(lambda: not bridge_status())
+
+
+# ---------- equalizer: not on Windows yet ----------
+
+EQ_FILES = {}
 
 
 def ensure_eq_files():
@@ -198,7 +253,7 @@ def eq_off(keep_default=False):
 
 
 class LevelReader:
-    """The level meter needs desktop sound; on Windows it stays empty."""
+    """The level meter is not on Windows yet; it stays empty."""
 
     def __init__(self, on_levels):
         self.on_levels = on_levels
@@ -225,14 +280,24 @@ def startup():
 
 
 def on_open():
+    """Starts the sound bridge as the Linux window starts desktop sound; returns an error text or None."""
+    if device_present() and not analyzer_nodes():
+        desktop_on()
+        if not analyzer_nodes():
+            return DESKTOP_FAILED
     return None
 
 
+def on_close():
+    """The bridge keeps playing after the window closes."""
+
+
 def start_rew():
-    """Starts REW; ASIO401 is chosen inside REW."""
+    """Stops the bridge so ASIO401 can open the device, then starts REW."""
     program = find_rew()
     if not program:
         return None, "REW not found. Install it, then try again."
+    desktop_off()
     flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
     process = subprocess.Popen([program], creationflags=flags)
     return process, "In REW choose the ASIO driver ASIO401."

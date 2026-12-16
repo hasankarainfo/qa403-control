@@ -22,6 +22,10 @@ Unicode true
 !define APP_NAME "QA403 Control"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\QA403Control"
 !define ASIO401_KEY "SOFTWARE\ASIO\ASIO401"
+!define SCREAM_KEY "SYSTEM\CurrentControlSet\Services\Scream"
+!ifndef SCREAM_DIR
+  !error "pass -DSCREAM_DIR= (cross_build.py does)"
+!endif
 !define START_FOLDER "$SMPROGRAMS\SpeakerLab"
 !define PYTHONW "$INSTDIR\ucrt64\bin\pythonw.exe"
 
@@ -78,6 +82,28 @@ Function InstallAsio401IfMissing
   Delete "$PLUGINSDIR\ASIO401-setup.exe"
 FunctionEnd
 
+; Scream's own unmodified batch installer runs when its driver service is missing; its stream is then sent
+; to this machine (unicast 127.0.0.1:4010) unless the user has set a target already.
+Function InstallScreamIfMissing
+  ReadRegDWORD $0 HKLM "${SCREAM_KEY}" "Type"
+  ${If} $0 == ""
+    InitPluginsDir
+    SetOutPath "$PLUGINSDIR\Scream"
+    File /r "${SCREAM_DIR}\*"
+    DetailPrint "Installing the Scream virtual sound card..."
+    ExecWait '"$SYSDIR\cmd.exe" /c "$PLUGINSDIR\Scream\Install-x64.bat"' $1
+    DetailPrint "Scream installer exit code: $1"
+    SetOutPath "$INSTDIR"
+  ${Else}
+    DetailPrint "Scream is installed."
+  ${EndIf}
+  ReadRegStr $0 HKLM "${SCREAM_KEY}\Options" "UnicastIPv4"
+  ${If} $0 == ""
+    WriteRegStr HKLM "${SCREAM_KEY}\Options" "UnicastIPv4" "127.0.0.1"
+    WriteRegDWORD HKLM "${SCREAM_KEY}\Options" "UnicastPort" 4010
+  ${EndIf}
+FunctionEnd
+
 Section "Install"
   SetOutPath "$INSTDIR"
   File /r "${TREE}\*"
@@ -89,11 +115,13 @@ Section "Install"
   Pop $0
 
   Call InstallAsio401IfMissing
+  Call InstallScreamIfMissing
 
   SetShellVarContext all
   CreateDirectory "${START_FOLDER}"
   SetOutPath "$INSTDIR\app"
   CreateShortcut "${START_FOLDER}\${APP_NAME}.lnk" "${PYTHONW}" '"$INSTDIR\app\analyzer_control.py"' "${PYTHONW}" 0
+  CreateShortcut "$SMSTARTUP\QA403 sound bridge.lnk" "${PYTHONW}" '"$INSTDIR\app\scream_bridge.py"' "${PYTHONW}" 0
   CreateShortcut "${START_FOLDER}\Uninstall ${APP_NAME}.lnk" "$INSTDIR\Uninstall.exe"
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"

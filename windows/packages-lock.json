@@ -4,7 +4,8 @@
   "roots": [
     "mingw-w64-ucrt-x86_64-python",
     "mingw-w64-ucrt-x86_64-gtk3",
-    "mingw-w64-ucrt-x86_64-python-gobject"
+    "mingw-w64-ucrt-x86_64-python-gobject",
+    "mingw-w64-ucrt-x86_64-libusb"
   ],
   "packages": [
     {
@@ -248,6 +249,12 @@
       "sha256": "d50f22545c50d7c0cd584474bba83f0c7a2cd8aab1aed1ad6c1f9c6452f3c4fc"
     },
     {
+      "name": "mingw-w64-ucrt-x86_64-libusb",
+      "version": "1.0.30-1",
+      "filename": "mingw-w64-ucrt-x86_64-libusb-1.0.30-1-any.pkg.tar.zst",
+      "sha256": "20106e6ff31b4581bb111b28a68b6b79a50dc3e5fc3033944e1c4b3ff8cd812e"
+    },
+    {
       "name": "mingw-w64-ucrt-x86_64-libwebp",
       "version": "1.6.0-1",
       "filename": "mingw-w64-ucrt-x86_64-libwebp-1.6.0-1-any.pkg.tar.zst",
@@ -386,5 +393,12 @@
     "url": "https://github.com/dechamps/ASIO401/releases/download/asio401-2.0/ASIO401-2.0.exe",
     "sha256": "1528f82573a406ba58ae02c634999c0074a3b72de5cee155dd0331e392acfd51",
     "license_url": "https://raw.githubusercontent.com/dechamps/ASIO401/asio401-2.0/LICENSE.txt"
+  },
+  "scream": {
+    "tag": "4.0",
+    "archive": "Scream4.0.zip",
+    "url": "https://github.com/duncanthrax/scream/releases/download/4.0/Scream4.0.zip",
+    "sha256": "fa33e25f9a46c61e4e0cd83362c51c3d2a45c6fe4091aad7507e240e40f1a520",
+    "license_url": "https://raw.githubusercontent.com/duncanthrax/scream/4.0/LICENSE"
   }
 }

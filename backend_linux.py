@@ -338,11 +338,19 @@ def startup():
 
 def on_open():
     """Switches desktop sound on as if its button were pressed; returns an error text or None."""
+    if vm_holders():
+        return "In use by the virtual machine."
     if device_present() and not analyzer_nodes():
         desktop_on()
         if not analyzer_nodes():
-            return "PipeWire did not accept the device. Is the one-time setup done?"
+            return DESKTOP_FAILED
     return None
+
+
+def on_close():
+    """Closing the window lets the device go."""
+    eq_off(keep_default=True)
+    desktop_off()
 
 
 def start_rew():
@@ -360,3 +368,55 @@ def start_rew():
 def driver_problem():
     """Short text when the driver side is not ready, else None."""
     return None
+
+
+# ---------- virtual machine hand-over ----------
+
+DESKTOP_FAILED = "PipeWire did not accept the device. Is the one-time setup done?"
+DESKTOP_USAGE = "in use by: system sound (input and output)"
+VM_PROGRAMS = ("VirtualBoxVM", "VBoxHeadless")
+RELEASE_MARK = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or HERE, "qa403-released-for-vm")
+
+
+def usb_node():
+    """The device's node under /dev/bus/usb, or None."""
+    for folder in glob.glob("/sys/bus/usb/devices/*"):
+        try:
+            with open(os.path.join(folder, "idVendor")) as vendor, open(os.path.join(folder, "idProduct")) as product:
+                if vendor.read().strip() != VENDOR_ID or product.read().strip() != PRODUCT_ID:
+                    continue
+            with open(os.path.join(folder, "busnum")) as bus, open(os.path.join(folder, "devnum")) as number:
+                return "/dev/bus/usb/%03d/%03d" % (int(bus.read()), int(number.read()))
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def vm_holders():
+    """(pid, program) of every virtual machine process holding the device's USB node open."""
+    node = usb_node()
+    if not node:
+        return []
+    found = []
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        try:
+            with open("/proc/%s/comm" % pid) as handle:
+                program = handle.read().strip()
+            if program not in VM_PROGRAMS:
+                continue
+            folder = "/proc/%s/fd" % pid
+            if any(os.readlink(os.path.join(folder, entry)) == node for entry in os.listdir(folder)):
+                found.append((pid, program))
+        except OSError:
+            continue
+    return found
+
+
+def release_for_vm():
+    """Removes the PipeWire nodes so the virtual machine gets the device; marks it for the way back."""
+    eq_off(keep_default=True)
+    desktop_off()
+    with open(RELEASE_MARK, "w", encoding="utf-8") as handle:
+        handle.write("released\n")

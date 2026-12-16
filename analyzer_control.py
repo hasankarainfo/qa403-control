@@ -181,7 +181,7 @@ class ControlWindow(Gtk.Window):
             self.eq_switch.set_active(backend.eq_running())
         self.updating = False
         if desktop:
-            self.usage_label.set_text("in use by: system sound (input and output)")
+            self.usage_label.set_text(backend.DESKTOP_USAGE)
             if self.meter_switch.get_active():
                 self.reader.start()
             else:
@@ -219,7 +219,7 @@ class ControlWindow(Gtk.Window):
                 return
             backend.desktop_on()
             if not backend.analyzer_nodes():
-                self.message_label.set_text("PipeWire did not accept the device. Is the one-time setup done?")
+                self.message_label.set_text(backend.DESKTOP_FAILED)
         else:
             self.reader.stop()
             backend.eq_off()
@@ -317,6 +317,7 @@ class ControlWindow(Gtk.Window):
 
     def on_close(self, _window):
         self.reader.stop()
+        backend.on_close()
         Gtk.main_quit()
 
 

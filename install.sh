@@ -60,4 +60,27 @@ Terminal=false
 Categories=AudioVideo;Audio;
 DESKTOP
 
+# 7. A user service that lets the analyzer go when a virtual machine takes it, and takes it back after.
+TARGET_USER="${SUDO_USER:-}"
+if [ -n "$TARGET_USER" ]; then
+    USER_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
+    USER_RUNTIME="/run/user/$(id -u "$TARGET_USER")"
+    UNIT_DIR="$USER_HOME/.config/systemd/user"
+    sudo -u "$TARGET_USER" mkdir -p "$UNIT_DIR"
+    sudo -u "$TARGET_USER" tee "$UNIT_DIR/qa403-usb-watch.service" >/dev/null <<UNIT
+[Unit]
+Description=QA403: let the analyzer go when a virtual machine takes it
+
+[Service]
+ExecStart=/usr/bin/python3 $HERE/usb_watcher.py
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target
+UNIT
+    sudo -u "$TARGET_USER" XDG_RUNTIME_DIR="$USER_RUNTIME" systemctl --user daemon-reload
+    sudo -u "$TARGET_USER" XDG_RUNTIME_DIR="$USER_RUNTIME" systemctl --user enable --now qa403-usb-watch.service
+fi
+
 echo "done: unplug the analyzer and plug it in again, then open QA403 Control"

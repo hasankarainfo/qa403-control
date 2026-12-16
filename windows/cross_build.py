@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tarfile
 import urllib.request
+import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.dirname(HERE)
@@ -28,12 +29,15 @@ NSIS_SCRIPT = os.path.join(HERE, "analyzer_control.nsi")
 REPOSITORY = "https://repo.msys2.org/mingw/ucrt64/"
 DATABASE = "ucrt64.db"
 PREFIX = "mingw-w64-ucrt-x86_64-"
-ROOTS = ["python", "gtk3", "python-gobject"]
+ROOTS = ["python", "gtk3", "python-gobject", "libusb"]
 ASIO401_API = "https://api.github.com/repos/dechamps/ASIO401/releases/latest"
 ASIO401_LICENSE = "https://raw.githubusercontent.com/dechamps/ASIO401/%s/LICENSE.txt"
+SCREAM_API = "https://api.github.com/repos/duncanthrax/scream/releases/latest"
+SCREAM_LICENSE = "https://raw.githubusercontent.com/duncanthrax/scream/%s/LICENSE"
+SCREAM_DIR = os.path.join(BUILD, "scream")
 USER_AGENT = "speakerlab-cross-build"
 
-APP_FILES = ["analyzer_control.py", "backend_windows.py"]
+APP_FILES = ["analyzer_control.py", "backend_windows.py", "scream_bridge.py", "qa403_usb.py"]
 LICENSE_FILES = ["LICENSE", "NOTICE.txt", "packages-lock.json"]
 SKIPPED = re.compile(
     r"^ucrt64/(include/|share/(doc|man|info|gtk-doc|locale)/|lib/(cmake|pkgconfig)/|lib/python3[^/]*/test/)"
@@ -126,6 +130,32 @@ def resolve_asio401(cache):
             "sha256": digest, "license_url": ASIO401_LICENSE % release["tag_name"]}
 
 
+def resolve_scream(cache):
+    release = json.loads(fetch(SCREAM_API))
+    assets = [a for a in release["assets"] if a["name"].lower().endswith(".zip")]
+    if not assets:
+        sys.exit("no .zip in Scream release " + release["tag_name"])
+    asset = assets[0]
+    path = cached(cache, asset["name"], asset["browser_download_url"])
+    with open(path, "rb") as handle:
+        digest = sha256(handle.read())
+    return {"tag": release["tag_name"], "archive": asset["name"], "url": asset["browser_download_url"],
+            "sha256": digest, "license_url": SCREAM_LICENSE % release["tag_name"]}
+
+
+def extend_lock(lock, cache):
+    """Adds new roots and Scream to an existing lock; packages already pinned keep their version."""
+    roots = [PREFIX + root for root in ROOTS]
+    if lock.get("roots") != roots:
+        packages, provides = read_database(cache)
+        pinned = {package["name"]: package for package in lock["packages"]}
+        lock["packages"] = [pinned.get(p["name"], p) for p in resolve(packages, provides)]
+        lock["roots"] = roots
+    if "scream" not in lock:
+        lock["scream"] = resolve_scream(cache)
+    return lock
+
+
 def write_lock(lock):
     text = json.dumps(lock, indent=2, ensure_ascii=False) + "\n"
     json.loads(text)
@@ -166,6 +196,14 @@ def build_tree(lock, cache):
     asio = lock["asio401"]
     license_path = cached(cache, "ASIO401-%s-LICENSE.txt" % asio["tag"], asio["license_url"])
     shutil.copy2(license_path, os.path.join(licenses, "ASIO401-LICENSE.txt"))
+    scream = lock["scream"]
+    license_path = cached(cache, "Scream-%s-LICENSE.txt" % scream["tag"], scream["license_url"])
+    shutil.copy2(license_path, os.path.join(licenses, "Scream-LICENSE.txt"))
+    archive = cached(cache, scream["archive"], scream["url"], scream["sha256"])
+    if os.path.isdir(SCREAM_DIR):
+        shutil.rmtree(SCREAM_DIR)
+    with zipfile.ZipFile(archive) as bundle:
+        bundle.extractall(SCREAM_DIR)
 
 
 def run_makensis(lock, cache):
@@ -174,6 +212,7 @@ def run_makensis(lock, cache):
     setup = cached(cache, asio["installer"], asio["url"], asio["sha256"])
     outfile = os.path.join(OUTPUT, "QA403Control-Setup-%s.exe" % lock["app_version"])
     result = subprocess.run(["makensis", "-V3", "-DTREE=" + TREE, "-DASIO401_SETUP=" + setup,
+                             "-DSCREAM_DIR=" + os.path.join(SCREAM_DIR, "Install"),
                              "-DAPP_VERSION=" + lock["app_version"], "-DOUTFILE=" + outfile, NSIS_SCRIPT],
                             capture_output=True, text=True)
     sys.stdout.write(result.stdout[-3000:])
@@ -193,11 +232,17 @@ def main():
     if arguments.update or not os.path.exists(LOCK):
         packages, provides = read_database(cache)
         lock = {"app_version": "0.1.0", "repository": REPOSITORY, "roots": [PREFIX + r for r in ROOTS],
-                "packages": resolve(packages, provides), "asio401": resolve_asio401(cache)}
+                "packages": resolve(packages, provides), "asio401": resolve_asio401(cache),
+                "scream": resolve_scream(cache)}
         write_lock(lock)
         print("lock written:", len(lock["packages"]), "packages")
     with open(LOCK, encoding="utf-8") as handle:
         lock = json.load(handle)
+    before = json.dumps(lock, sort_keys=True)
+    lock = extend_lock(lock, cache)
+    if json.dumps(lock, sort_keys=True) != before:
+        write_lock(lock)
+        print("lock extended:", len(lock["packages"]), "packages, Scream", lock["scream"]["tag"])
     build_tree(lock, cache)
     run_makensis(lock, cache)
 
