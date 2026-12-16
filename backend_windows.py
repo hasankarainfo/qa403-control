@@ -4,28 +4,31 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
+import threading
 import time
 from ctypes import wintypes
 
 PLATFORM = "windows"
-FEATURES = {"desktop"}
+FEATURES = {"desktop", "meter"}
 RANGE_TOOLTIP = "Switched at once while the sound bridge plays; ASIO401 reads it when REW opens the device."
 UNAVAILABLE_TOOLTIP = "Not yet available on Windows."
-DESKTOP_FAILED = "The sound bridge did not start. Is Scream installed?"
-DESKTOP_USAGE = "in use by: Windows sound (Scream bridge)"
+DESKTOP_FAILED = "The sound bridge did not start."
+DESKTOP_USAGE = "in use by: Windows sound (VB-CABLE bridge)"
 
 HARDWARE_ID = "VID_16C0&PID_4E39"
 ASIO401_REGISTRY_KEY = r"SOFTWARE\ASIO\ASIO401"
-SCREAM_REGISTRY_KEY = r"SYSTEM\CurrentControlSet\Services\Scream"
 CONFIG_FILE = os.path.join(os.path.expanduser("~"), "ASIO401.toml")
 INPUT_KEY = "fullScaleInputLevelDBV"
 OUTPUT_KEY = "fullScaleOutputLevelDBV"
 BRIDGE_FOLDER = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "QA403Control")
 BRIDGE_STATUS = os.path.join(BRIDGE_FOLDER, "bridge.json")
 BRIDGE_STOP = os.path.join(BRIDGE_FOLDER, "bridge.stop")
-BRIDGE_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scream_bridge.py")
+BRIDGE_MICROPHONE = os.path.join(BRIDGE_FOLDER, "microphone.on")
+BRIDGE_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "audio_bridge.py")
+LEVEL_PORT = 4011
 
 RATE_CHOICES = [("auto", "Set in REW")]
 
@@ -176,9 +179,8 @@ def driver_problem():
     """Short text when the driver side is not ready, else None."""
     if not asio401_installed():
         return "ASIO401 not installed"
-    if not registry_key_exists(SCREAM_REGISTRY_KEY):
-        return "Scream not installed"
-    return None
+    problems = bridge_status().get("problems") or []
+    return problems[0] if problems else None
 
 
 # ---------- desktop sound: the Scream bridge ----------
@@ -253,16 +255,40 @@ def eq_off(keep_default=False):
 
 
 class LevelReader:
-    """The level meter is not on Windows yet; it stays empty."""
+    """The input switch: turns the bridge's microphone direction on and shows the QA403 input level it sends."""
 
     def __init__(self, on_levels):
         self.on_levels = on_levels
+        self.receiver = None
 
     def start(self):
-        pass
+        if self.receiver:
+            return
+        os.makedirs(BRIDGE_FOLDER, exist_ok=True)
+        with open(BRIDGE_MICROPHONE, "w", encoding="utf-8") as handle:
+            handle.write("on\n")
+        self.receiver = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.receiver.bind(("127.0.0.1", LEVEL_PORT))
+        self.receiver.settimeout(0.3)
+        threading.Thread(target=self.run, args=(self.receiver,), daemon=True).start()
 
     def stop(self):
-        pass
+        try:
+            os.remove(BRIDGE_MICROPHONE)
+        except OSError:
+            pass
+        if self.receiver:
+            self.receiver.close()
+            self.receiver = None
+
+    def run(self, receiver):
+        from gi.repository import GLib
+        while receiver is self.receiver:
+            try:
+                left, right = (float(part) for part in receiver.recv(64).decode("ascii").split())
+            except (OSError, ValueError):
+                continue
+            GLib.idle_add(self.on_levels, left, right)
 
 
 # ---------- REW ----------

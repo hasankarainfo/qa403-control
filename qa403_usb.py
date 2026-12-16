@@ -45,6 +45,7 @@ class Device:
         self.handle = None
         self.draining = False
         self.drain_thread = None
+        self.on_capture = None
 
     def open(self):
         """Opens and claims the device; False when it is missing or held by another program."""
@@ -84,10 +85,12 @@ class Device:
         self.drain_thread.start()
 
     def drain(self):
-        """Reads the capture endpoint and drops it, so the device keeps streaming."""
+        """Reads the capture endpoint so the device keeps streaming; each block goes to on_capture when set."""
         buffer = ctypes.create_string_buffer(CHUNK_SIZE)
         while self.draining:
-            self.transfer(ENDPOINT_CAPTURE, buffer)
+            result, length = self.transfer(ENDPOINT_CAPTURE, buffer)
+            if result == 0 and length and self.on_capture:
+                self.on_capture(buffer.raw[:length])
 
     def play(self, chunk):
         """Sends one CHUNK_SIZE block of 32-bit stereo samples, device channel order; blocks at the device rate."""

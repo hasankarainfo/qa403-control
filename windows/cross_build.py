@@ -32,12 +32,13 @@ PREFIX = "mingw-w64-ucrt-x86_64-"
 ROOTS = ["python", "gtk3", "python-gobject", "libusb"]
 ASIO401_API = "https://api.github.com/repos/dechamps/ASIO401/releases/latest"
 ASIO401_LICENSE = "https://raw.githubusercontent.com/dechamps/ASIO401/%s/LICENSE.txt"
-SCREAM_API = "https://api.github.com/repos/duncanthrax/scream/releases/latest"
-SCREAM_LICENSE = "https://raw.githubusercontent.com/duncanthrax/scream/%s/LICENSE"
-SCREAM_DIR = os.path.join(BUILD, "scream")
+VB_DOWNLOADS = "https://download.vb-audio.com/Download_CABLE/"
+VBCABLE_ARCHIVE = "VBCABLE_Driver_Pack46.zip"
+HIFI_ARCHIVE = "HiFiCableAsioBridgeSetup_v1007.zip"
+VBCABLE_DIR = os.path.join(BUILD, "vbcable")
 USER_AGENT = "speakerlab-cross-build"
 
-APP_FILES = ["analyzer_control.py", "backend_windows.py", "scream_bridge.py", "qa403_usb.py"]
+APP_FILES = ["analyzer_control.py", "backend_windows.py", "audio_bridge.py", "qa403_usb.py", "wasapi.py"]
 LICENSE_FILES = ["LICENSE", "NOTICE.txt", "packages-lock.json"]
 SKIPPED = re.compile(
     r"^ucrt64/(include/|share/(doc|man|info|gtk-doc|locale)/|lib/(cmake|pkgconfig)/|lib/python3[^/]*/test/)"
@@ -130,29 +131,28 @@ def resolve_asio401(cache):
             "sha256": digest, "license_url": ASIO401_LICENSE % release["tag_name"]}
 
 
-def resolve_scream(cache):
-    release = json.loads(fetch(SCREAM_API))
-    assets = [a for a in release["assets"] if a["name"].lower().endswith(".zip")]
-    if not assets:
-        sys.exit("no .zip in Scream release " + release["tag_name"])
-    asset = assets[0]
-    path = cached(cache, asset["name"], asset["browser_download_url"])
+def resolve_vb_audio(cache, archive):
+    """Pins one of VB-Audio's packs by its download address and sha256."""
+    url = VB_DOWNLOADS + archive
+    path = cached(cache, archive, url)
     with open(path, "rb") as handle:
         digest = sha256(handle.read())
-    return {"tag": release["tag_name"], "archive": asset["name"], "url": asset["browser_download_url"],
-            "sha256": digest, "license_url": SCREAM_LICENSE % release["tag_name"]}
+    return {"archive": archive, "url": url, "sha256": digest}
 
 
 def extend_lock(lock, cache):
-    """Adds new roots and Scream to an existing lock; packages already pinned keep their version."""
+    """Adds new roots and VB-Audio's packs to an existing lock; packages already pinned keep their version."""
     roots = [PREFIX + root for root in ROOTS]
     if lock.get("roots") != roots:
         packages, provides = read_database(cache)
         pinned = {package["name"]: package for package in lock["packages"]}
         lock["packages"] = [pinned.get(p["name"], p) for p in resolve(packages, provides)]
         lock["roots"] = roots
-    if "scream" not in lock:
-        lock["scream"] = resolve_scream(cache)
+    lock.pop("scream", None)
+    if "vbcable" not in lock:
+        lock["vbcable"] = resolve_vb_audio(cache, VBCABLE_ARCHIVE)
+    if "hificable" not in lock:
+        lock["hificable"] = resolve_vb_audio(cache, HIFI_ARCHIVE)
     return lock
 
 
@@ -200,14 +200,15 @@ def build_tree(lock, cache):
     asio = lock["asio401"]
     license_path = cached(cache, "ASIO401-%s-LICENSE.txt" % asio["tag"], asio["license_url"])
     shutil.copy2(license_path, os.path.join(licenses, "ASIO401-LICENSE.txt"))
-    scream = lock["scream"]
-    license_path = cached(cache, "Scream-%s-LICENSE.txt" % scream["tag"], scream["license_url"])
-    shutil.copy2(license_path, os.path.join(licenses, "Scream-LICENSE.txt"))
-    archive = cached(cache, scream["archive"], scream["url"], scream["sha256"])
-    if os.path.isdir(SCREAM_DIR):
-        shutil.rmtree(SCREAM_DIR)
+    vbcable = lock["vbcable"]
+    archive = cached(cache, vbcable["archive"], vbcable["url"], vbcable["sha256"])
+    if os.path.isdir(VBCABLE_DIR):
+        shutil.rmtree(VBCABLE_DIR)
     with zipfile.ZipFile(archive) as bundle:
-        bundle.extractall(SCREAM_DIR)
+        bundle.extractall(VBCABLE_DIR)
+    shutil.copy2(os.path.join(VBCABLE_DIR, "readme.txt"), os.path.join(licenses, "VB-CABLE-readme.txt"))
+    hifi = lock["hificable"]
+    cached(cache, hifi["archive"], hifi["url"], hifi["sha256"])
 
 
 def nsis_text(text):
@@ -292,7 +293,9 @@ def run_makensis(lock, cache):
     setup = cached(cache, asio["installer"], asio["url"], asio["sha256"])
     outfile = os.path.join(OUTPUT, "QA403Control-Setup-%s.exe" % lock["app_version"])
     result = subprocess.run(["makensis", "-V3", "-DTREE=" + TREE, "-DASIO401_SETUP=" + setup,
-                             "-DSCREAM_DIR=" + os.path.join(SCREAM_DIR, "Install"),
+                             "-DVBCABLE_DIR=" + VBCABLE_DIR,
+                             "-DHIFI_URL=" + lock["hificable"]["url"],
+                             "-DHIFI_SHA256=" + lock["hificable"]["sha256"],
                              "-DAPP_VERSION=" + lock["app_version"], "-DOUTFILE=" + outfile, NSIS_SCRIPT],
                             capture_output=True, text=True)
     sys.stdout.write(result.stdout[-3000:])
@@ -313,7 +316,8 @@ def main():
         packages, provides = read_database(cache)
         lock = {"app_version": "0.1.0", "repository": REPOSITORY, "roots": [PREFIX + r for r in ROOTS],
                 "packages": resolve(packages, provides), "asio401": resolve_asio401(cache),
-                "scream": resolve_scream(cache)}
+                "vbcable": resolve_vb_audio(cache, VBCABLE_ARCHIVE),
+                "hificable": resolve_vb_audio(cache, HIFI_ARCHIVE)}
         write_lock(lock)
         print("lock written:", len(lock["packages"]), "packages")
     with open(LOCK, encoding="utf-8") as handle:
@@ -322,7 +326,7 @@ def main():
     lock = extend_lock(lock, cache)
     if json.dumps(lock, sort_keys=True) != before:
         write_lock(lock)
-        print("lock extended:", len(lock["packages"]), "packages, Scream", lock["scream"]["tag"])
+        print("lock extended:", len(lock["packages"]), "packages,", lock["vbcable"]["archive"], lock["hificable"]["archive"])
     build_tree(lock, cache)
     run_makensis(lock, cache)
 

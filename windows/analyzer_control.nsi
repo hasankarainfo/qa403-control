@@ -1,16 +1,26 @@
-; One installer: QA403 Control with its portable Python and GTK tree, and ASIO401's own unmodified
-; installer run when ASIO401 is missing. Built by cross_build.py, which passes TREE, ASIO401_SETUP,
-; APP_VERSION and OUTFILE.
+; One installer: QA403 Control with its portable Python and GTK tree; ASIO401's own installer and VB-Audio's
+; VB-CABLE setup (shipped as is) run when missing; Hi-Fi Cable is downloaded from vb-audio.com when missing.
+; Every step goes to logs\install.log. Built by cross_build.py, which passes the defines checked below.
 
 Unicode true
 !include "MUI2.nsh"
 !include "x64.nsh"
+!include "nsDialogs.nsh"
 
 !ifndef TREE
   !error "pass -DTREE= (cross_build.py does)"
 !endif
 !ifndef ASIO401_SETUP
   !error "pass -DASIO401_SETUP= (cross_build.py does)"
+!endif
+!ifndef VBCABLE_DIR
+  !error "pass -DVBCABLE_DIR= (cross_build.py does)"
+!endif
+!ifndef HIFI_URL
+  !error "pass -DHIFI_URL= (cross_build.py does)"
+!endif
+!ifndef HIFI_SHA256
+  !error "pass -DHIFI_SHA256= (cross_build.py does)"
 !endif
 !ifndef APP_VERSION
   !error "pass -DAPP_VERSION= (cross_build.py does)"
@@ -23,14 +33,17 @@ Unicode true
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\QA403Control"
 !define ASIO401_KEY "SOFTWARE\ASIO\ASIO401"
 !define SCREAM_KEY "SYSTEM\CurrentControlSet\Services\Scream"
-!ifndef SCREAM_DIR
-  !error "pass -DSCREAM_DIR= (cross_build.py does)"
-!endif
 !define START_FOLDER "$SMPROGRAMS\SpeakerLab"
 !define PYTHONW "$INSTDIR\ucrt64\bin\pythonw.exe"
+!define PYTHON "$INSTDIR\ucrt64\bin\python.exe"
+!define POWERSHELL "$WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
 !define APP_ICON "$INSTDIR\app\qa403.ico"
 !define MUI_ICON "${TREE}\app\qa403.ico"
 !define MUI_UNICON "${TREE}\app\qa403.ico"
+!define LOG_FILE "$INSTDIR\logs\install.log"
+!define BRIDGE_LINK "QA403 sound bridge.lnk"
+!define VBCABLE_SITE "https://vb-cable.com"
+!define VBAUDIO_DONATE "https://shop.vb-audio.com"
 
 Name "${APP_NAME}"
 OutFile "${OUTFILE}"
@@ -44,27 +57,33 @@ VIAddVersionKey "FileDescription" "${APP_NAME} installer"
 VIAddVersionKey "FileVersion" "${APP_VERSION}"
 VIAddVersionKey "LegalCopyright" "SpeakerLab contributors, MIT licence"
 
-!include "nsDialogs.nsh"
-
 ; Install type: "changes" writes only the units whose manifest hash differs, "clean" removes the app folders first.
 Var Mode
 Var Earlier
 Var RadioChanges
 Var RadioClean
 Var FinishText
-Var ScreamLog
+Var LogHandle
+Var CableMissing
 
 !define MUI_FINISHPAGE_TEXT "$FinishText"
 Page custom ModePage ModePageLeave
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipOnChanges
 !insertmacro MUI_PAGE_LICENSE "${TREE}\licenses\LICENSE"
+Page custom CreditPage
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipOnChanges
 !insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
+
+!macro Log TEXT
+  FileWrite $LogHandle "${TEXT}$\r$\n"
+  DetailPrint "${TEXT}"
+!macroend
 
 Function .onInit
   ${IfNot} ${RunningX64}
@@ -84,6 +103,12 @@ Function .onInit
     StrCpy $Earlier 0
     StrCpy $Mode "clean"
   ${EndIf}
+  StrCpy $FinishText "${APP_NAME} is installed."
+  StrCpy $CableMissing ""
+FunctionEnd
+
+Function un.onInit
+  SetRegView 64
 FunctionEnd
 
 Function ModePage
@@ -125,6 +150,32 @@ Function SkipOnChanges
   ${EndIf}
 FunctionEnd
 
+; VB-Audio's distribution terms: the user sees VB-CABLE as a VB-Audio product, its origin and that it is donationware.
+Function CreditPage
+  !insertmacro MUI_HEADER_TEXT "VB-CABLE by VB-Audio" "Donationware"
+  nsDialogs::Create 1018
+  Pop $0
+  ${NSD_CreateLabel} 0 0 100% 36u "VB-CABLE and Hi-Fi Cable are VB-Audio products.$\r$\nVB-CABLE is a donationware, all participations are welcome."
+  Pop $0
+  ${NSD_CreateLink} 0 44u 100% 12u "${VBCABLE_SITE}"
+  Pop $1
+  ${NSD_OnClick} $1 OpenCableSite
+  ${NSD_CreateLink} 0 62u 100% 12u "Donate: ${VBAUDIO_DONATE}"
+  Pop $2
+  ${NSD_OnClick} $2 OpenDonation
+  nsDialogs::Show
+FunctionEnd
+
+Function OpenCableSite
+  Pop $0
+  ExecShell "open" "${VBCABLE_SITE}"
+FunctionEnd
+
+Function OpenDonation
+  Pop $0
+  ExecShell "open" "${VBAUDIO_DONATE}"
+FunctionEnd
+
 ; In: $1 unit, $2 its new hash, $3 a probe file, $4 its size. Out: $0 = 1 when the unit must be written.
 Function UnitNeeded
   StrCpy $0 1
@@ -141,10 +192,6 @@ Function UnitNeeded
   unit_done:
 FunctionEnd
 
-Function un.onInit
-  SetRegView 64
-FunctionEnd
-
 ; ASIO drivers register under HKLM\SOFTWARE\ASIO\<name> with a CLSID value; both registry views are checked.
 Function InstallAsio401IfMissing
   SetRegView 64
@@ -155,120 +202,153 @@ Function InstallAsio401IfMissing
     SetRegView 64
   ${EndIf}
   ${If} $0 != ""
-    DetailPrint "ASIO401 is installed."
+    !insertmacro Log "ASIO401: installed."
     Return
   ${EndIf}
   InitPluginsDir
   File "/oname=$PLUGINSDIR\ASIO401-setup.exe" "${ASIO401_SETUP}"
-  DetailPrint "Installing the ASIO401 driver..."
+  !insertmacro Log "ASIO401: running its installer."
   ExecWait '"$PLUGINSDIR\ASIO401-setup.exe"' $1
-  DetailPrint "ASIO401 installer exit code: $1"
+  !insertmacro Log "ASIO401: installer exit code $1."
   Delete "$PLUGINSDIR\ASIO401-setup.exe"
 FunctionEnd
 
-!define DEVCON "$INSTDIR\scream\helpers\devcon-x64.exe"
-
-; In: $R1 text, $R2 needle. Out: $R0 = 1 when the needle is in the text.
-Function FindText
-  StrLen $R3 $R2
-  StrCpy $R4 0
-  StrCpy $R0 0
-  find_loop:
-    StrCpy $R5 $R1 $R3 $R4
-    StrCmp $R5 "" find_done
-    StrCmp $R5 $R2 find_found
-    IntOp $R4 $R4 + 1
-    Goto find_loop
-  find_found:
-    StrCpy $R0 1
-  find_done:
-FunctionEnd
-
-; Out: $0 = 1 when devcon reports a Scream device whose driver is running; the output goes to the log ($9).
-Function ScreamRunning
-  nsExec::ExecToStack '"${DEVCON}" status *Scream'
-  Pop $R6
-  Pop $R1
-  FileWrite $9 "devcon status, exit $R6:$\r$\n$R1$\r$\n"
-  StrCpy $R2 "Driver is running"
-  Call FindText
-  StrCpy $0 $R0
-FunctionEnd
-
-; Scream's driver is installed directly with its own devcon (files kept in the app folder for a rerun and the
-; uninstall); the result is decided by the running device and logged in logs\scream-install.log. Its stream is
-; then sent to this machine (unicast 127.0.0.1:4010) unless the user has set a target already.
-Function InstallScreamIfMissing
-  StrCpy $FinishText "${APP_NAME} is installed.$\r$\n$\r$\nClick Finish to close Setup."
-  StrCpy $ScreamLog "$INSTDIR\logs\scream-install.log"
-  ${DisableX64FSRedirection}
-  SetOutPath "$INSTDIR\scream\driver"
-  File "${SCREAM_DIR}\driver\x64\*"
-  SetOutPath "$INSTDIR\scream\helpers"
-  File "${SCREAM_DIR}\helpers\devcon-x64.exe"
-  CreateDirectory "$INSTDIR\logs"
-  FileOpen $9 "$ScreamLog" w
-  Call ScreamRunning
-  ${If} $0 == 1
-    DetailPrint "Scream is installed and running."
-  ${Else}
-    DetailPrint "Installing the Scream virtual sound card..."
-    nsExec::ExecToStack '"${DEVCON}" install "$INSTDIR\scream\driver\Scream.inf" *Scream'
-    Pop $1
-    Pop $2
-    FileWrite $9 "devcon install, exit $1:$\r$\n$2$\r$\n"
-    DetailPrint "Scream install exit code: $1"
-    ${If} $1 == 1
-      SetRebootFlag true
-    ${EndIf}
-    Call ScreamRunning
-    ${If} $0 == 1
-      WriteRegDWORD HKLM "${UNINSTALL_KEY}" "ScreamAddedByUs" 1
-      DetailPrint "Scream is running."
-    ${Else}
-      DetailPrint "Scream device not present; log: $ScreamLog"
-      StrCpy $FinishText "${APP_NAME} is installed, but the Scream sound device is not present.$\r$\n$\r$\nLog: $ScreamLog"
-    ${EndIf}
-  ${EndIf}
-  FileClose $9
-  ${EnableX64FSRedirection}
-  SetOutPath "$INSTDIR"
+; Removes what the Scream attempts left: the empty *Scream device nodes and the options this installer wrote.
+Function RemoveScreamLeftovers
   ReadRegStr $0 HKLM "${SCREAM_KEY}\Options" "UnicastIPv4"
-  ${If} $0 == ""
-    WriteRegStr HKLM "${SCREAM_KEY}\Options" "UnicastIPv4" "127.0.0.1"
-    WriteRegDWORD HKLM "${SCREAM_KEY}\Options" "UnicastPort" 4010
+  ${If} $0 == "127.0.0.1"
+    DeleteRegValue HKLM "${SCREAM_KEY}\Options" "UnicastIPv4"
+    DeleteRegValue HKLM "${SCREAM_KEY}\Options" "UnicastPort"
+    DeleteRegKey /ifempty HKLM "${SCREAM_KEY}\Options"
+    DeleteRegKey /ifempty HKLM "${SCREAM_KEY}"
+    !insertmacro Log "Scream: options written by this installer removed."
+  ${EndIf}
+  ${DisableX64FSRedirection}
+  nsExec::ExecToStack `"${POWERSHELL}" -NoProfile -ExecutionPolicy Bypass -Command "Get-PnpDevice | Where-Object { $$_.HardwareID -contains '*Scream' } | ForEach-Object { 'removing ' + $$_.InstanceId; pnputil /remove-device $$_.InstanceId }"`
+  Pop $5
+  Pop $6
+  ${EnableX64FSRedirection}
+  !insertmacro Log "Scream device nodes, exit $5: $6"
+  RMDir /r "$INSTDIR\scream"
+  Delete "$INSTDIR\logs\scream-install.log"
+  Delete "$INSTDIR\app\scream_bridge.py"
+FunctionEnd
+
+; In: $1 --has-capture or --has-render, $2 the endpoint name. Out: $0 = 1 when Windows has that endpoint.
+Function EndpointPresent
+  nsExec::ExecToStack '"${PYTHON}" "$INSTDIR\app\wasapi.py" $1 "$2"'
+  Pop $3
+  Pop $4
+  !insertmacro Log "Endpoint $2, exit $3: $4"
+  StrCpy $0 0
+  ${If} $3 == "0"
+    StrCpy $0 1
   ${EndIf}
 FunctionEnd
 
-Section "Install"
+; VB-CABLE's own setup, shipped as is: silent first, visible when the cable is still missing.
+Function InstallVBCable
+  StrCpy $1 "--has-capture"
+  StrCpy $2 "CABLE Output"
+  Call EndpointPresent
+  ${If} $0 == 1
+    !insertmacro Log "VB-CABLE: present."
+    Return
+  ${EndIf}
+  InitPluginsDir
+  SetOutPath "$PLUGINSDIR\vbcable"
+  File /r "${VBCABLE_DIR}\*"
+  !insertmacro Log "VB-CABLE: running its setup (silent)."
+  ExecWait '"$PLUGINSDIR\vbcable\VBCABLE_Setup_x64.exe" -i -h' $5
+  !insertmacro Log "VB-CABLE: setup exit code $5."
+  Sleep 3000
+  Call EndpointPresent
+  ${If} $0 != 1
+    !insertmacro Log "VB-CABLE: still missing; running its setup visibly."
+    ExecWait '"$PLUGINSDIR\vbcable\VBCABLE_Setup_x64.exe"' $5
+    !insertmacro Log "VB-CABLE: setup exit code $5."
+    Sleep 3000
+    Call EndpointPresent
+  ${EndIf}
+  ${If} $0 != 1
+    StrCpy $CableMissing "$CableMissing VB-CABLE"
+  ${EndIf}
+  SetOutPath "$INSTDIR"
+FunctionEnd
+
+; Hi-Fi Cable is downloaded from vb-audio.com (its hash pinned at build time), then its own setup runs.
+Function InstallHiFiCable
+  StrCpy $1 "--has-render"
+  StrCpy $2 "Hi-Fi Cable Input"
+  Call EndpointPresent
+  ${If} $0 == 1
+    !insertmacro Log "Hi-Fi Cable: present."
+    Return
+  ${EndIf}
+  InitPluginsDir
+  !insertmacro Log "Hi-Fi Cable: downloading ${HIFI_URL}"
+  ${DisableX64FSRedirection}
+  nsExec::ExecToStack `"${POWERSHELL}" -NoProfile -ExecutionPolicy Bypass -Command "$$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol='Tls12'; Invoke-WebRequest -UseBasicParsing -Uri '${HIFI_URL}' -OutFile '$PLUGINSDIR\hifi.zip'; if ((Get-FileHash '$PLUGINSDIR\hifi.zip' -Algorithm SHA256).Hash -ne '${HIFI_SHA256}') { 'sha256 mismatch'; exit 3 }; Expand-Archive -Force '$PLUGINSDIR\hifi.zip' '$PLUGINSDIR\hifi'; 'downloaded and unpacked'"`
+  Pop $5
+  Pop $6
+  ${EnableX64FSRedirection}
+  !insertmacro Log "Hi-Fi Cable: download exit $5: $6"
+  StrCpy $0 0
+  ${If} $5 == "0"
+    !insertmacro Log "Hi-Fi Cable: running its setup (silent)."
+    ExecWait '"$PLUGINSDIR\hifi\HiFiCableAsioBridgeSetup.exe" -i -h' $5
+    !insertmacro Log "Hi-Fi Cable: setup exit code $5."
+    Sleep 3000
+    Call EndpointPresent
+    ${If} $0 != 1
+      !insertmacro Log "Hi-Fi Cable: still missing; running its setup visibly."
+      ExecWait '"$PLUGINSDIR\hifi\HiFiCableAsioBridgeSetup.exe"' $5
+      !insertmacro Log "Hi-Fi Cable: setup exit code $5."
+      Sleep 3000
+      Call EndpointPresent
+    ${EndIf}
+  ${EndIf}
+  ${If} $0 != 1
+    StrCpy $CableMissing "$CableMissing Hi-Fi Cable"
+  ${EndIf}
+FunctionEnd
+
+Section "QA403 Control" SectionMain
+  SectionIn RO
   ${If} $Mode == "clean"
-    DetailPrint "Clean install: removing the earlier app folders..."
     RMDir /r "$INSTDIR\ucrt64"
     RMDir /r "$INSTDIR\app"
     RMDir /r "$INSTDIR\licenses"
     Delete "$INSTDIR\install-manifest.ini"
-  ${Else}
-    DetailPrint "Only changes: unchanged parts are skipped."
   ${EndIf}
   !include "${TREE}\..\files.nsh"
   SetOutPath "$INSTDIR"
   File "/oname=install-manifest.ini" "${TREE}\..\install-manifest.ini"
 
-  DetailPrint "Preparing the GTK runtime..."
-  nsExec::ExecToLog '"$INSTDIR\ucrt64\bin\gdk-pixbuf-query-loaders.exe" --update-cache'
+  CreateDirectory "$INSTDIR\logs"
+  FileOpen $LogHandle "${LOG_FILE}" w
+  !insertmacro Log "${APP_NAME} ${APP_VERSION}: install type $Mode, folder $INSTDIR"
+  nsExec::ExecToStack '"$INSTDIR\ucrt64\bin\gdk-pixbuf-query-loaders.exe" --update-cache'
   Pop $0
-  nsExec::ExecToLog '"$INSTDIR\ucrt64\bin\glib-compile-schemas.exe" "$INSTDIR\ucrt64\share\glib-2.0\schemas"'
+  Pop $1
+  !insertmacro Log "GTK image loaders, exit $0"
+  nsExec::ExecToStack '"$INSTDIR\ucrt64\bin\glib-compile-schemas.exe" "$INSTDIR\ucrt64\share\glib-2.0\schemas"'
   Pop $0
+  Pop $1
+  !insertmacro Log "GTK settings schemas, exit $0"
 
   Call InstallAsio401IfMissing
-  Call InstallScreamIfMissing
+  Call RemoveScreamLeftovers
+  Call InstallVBCable
+  Call InstallHiFiCable
 
   SetShellVarContext all
   CreateDirectory "${START_FOLDER}"
   SetOutPath "$INSTDIR\app"
   CreateShortcut "${START_FOLDER}\${APP_NAME}.lnk" "${PYTHONW}" '"$INSTDIR\app\analyzer_control.py"' "${APP_ICON}" 0
-  CreateShortcut "$SMSTARTUP\QA403 sound bridge.lnk" "${PYTHONW}" '"$INSTDIR\app\scream_bridge.py"' "${APP_ICON}" 0
   CreateShortcut "${START_FOLDER}\Uninstall ${APP_NAME}.lnk" "$INSTDIR\Uninstall.exe" "" "${APP_ICON}" 0
+  Delete "$SMSTARTUP\${BRIDGE_LINK}"
+  Delete "$DESKTOP\${APP_NAME}.lnk"
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayName" "${APP_NAME}"
@@ -276,25 +356,44 @@ Section "Install"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "Publisher" "SpeakerLab"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayIcon" "${APP_ICON}"
   WriteRegDWORD HKLM "${UNINSTALL_KEY}" "NoModify" 1
   WriteRegDWORD HKLM "${UNINSTALL_KEY}" "NoRepair" 1
 SectionEnd
 
-; Removes only what the installer wrote; ASIO401 stays, it has its own uninstaller.
+Section /o "Desktop icon" SectionDesktop
+  SetShellVarContext all
+  SetOutPath "$INSTDIR\app"
+  CreateShortcut "$DESKTOP\${APP_NAME}.lnk" "${PYTHONW}" '"$INSTDIR\app\analyzer_control.py"' "${APP_ICON}" 0
+  !insertmacro Log "Desktop icon created."
+SectionEnd
+
+Section "Start at login" SectionLogin
+  SetShellVarContext all
+  SetOutPath "$INSTDIR\app"
+  CreateShortcut "$SMSTARTUP\${BRIDGE_LINK}" "${PYTHONW}" '"$INSTDIR\app\audio_bridge.py"' "${APP_ICON}" 0
+  !insertmacro Log "Sound bridge starts at login."
+SectionEnd
+
+Section "-Finish"
+  ${If} $CableMissing != ""
+    StrCpy $FinishText "${APP_NAME} is installed, but not found:$CableMissing. A restart may be needed.$\r$\nLog: ${LOG_FILE}"
+    !insertmacro Log "Missing after setup:$CableMissing"
+  ${EndIf}
+  StrCpy $FinishText "$FinishText$\r$\n$\r$\nVB-CABLE by VB-Audio is donationware: ${VBCABLE_SITE}"
+  !insertmacro Log "Done."
+  FileClose $LogHandle
+SectionEnd
+
+; Removes only what the installer wrote; ASIO401 and VB-Audio's cables stay, they have their own uninstallers.
 Section "Uninstall"
   SetShellVarContext all
   Delete "${START_FOLDER}\${APP_NAME}.lnk"
   Delete "${START_FOLDER}\Uninstall ${APP_NAME}.lnk"
-  Delete "$SMSTARTUP\QA403 sound bridge.lnk"
+  Delete "$SMSTARTUP\${BRIDGE_LINK}"
+  Delete "$DESKTOP\${APP_NAME}.lnk"
   Delete "$INSTDIR\install-manifest.ini"
   RMDir "${START_FOLDER}"
-  ReadRegDWORD $0 HKLM "${UNINSTALL_KEY}" "ScreamAddedByUs"
-  ${If} $0 == 1
-    ${DisableX64FSRedirection}
-    nsExec::ExecToLog '"$INSTDIR\scream\helpers\devcon-x64.exe" remove *Scream'
-    Pop $0
-    ${EnableX64FSRedirection}
-  ${EndIf}
   RMDir /r "$INSTDIR\scream"
   RMDir /r "$INSTDIR\logs"
   RMDir /r "$INSTDIR\ucrt64"
