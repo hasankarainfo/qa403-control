@@ -8,3 +8,8 @@
 vendor/*/node_modules/
 *.tmp
 *.tmp-*
+
+# The local workflow's agent and queue files: kept on this machine, never published.
+.agentops/
+AGENTS.md
+CLAUDE.md
