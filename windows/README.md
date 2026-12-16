@@ -1,30 +1,31 @@
 # QA403 Control on Windows
 
-## Build (in the Windows VM, once per release)
+## Build on Linux (main route)
 
-1. Install MSYS2 from https://www.msys2.org and Inno Setup 6 from https://jrsoftware.org/isdl.php (default folders).
-2. Copy the whole `SpeakerLab/lab/analyzer/` folder into the VM, e.g. to `C:\analyzer`.
-3. Open **MSYS2 UCRT64** from the Start menu and run:
+Needs python3, zstd and NSIS (`makensis`); no Wine, no MinGW compiler.
 
-   ```
-   cd /c/analyzer/windows
-   bash build_windows.sh
-   ```
+```
+cd SpeakerLab/lab/analyzer/windows
+python3 cross_build.py --cache <download folder outside the repository>
+```
 
-   It installs GTK 3, Python and PyGObject with pacman, PyInstaller, downloads the latest ASIO401 release
-   (unmodified, with its LICENSE.txt), freezes the window and builds the installer.
-   A fixed ASIO401 release: `ASIO401_TAG=<tag> bash build_windows.sh`.
-4. The result: `C:\analyzer\windows\build\output\QA403Control-Setup-0.1.0.exe`.
+- Downloads the MSYS2 UCRT64 packages (Python, GTK 3, PyGObject and their dependencies) from repo.msys2.org and the
+  ASIO401 installer and LICENSE.txt from its GitHub release, checks each file's sha256 against `packages-lock.json`,
+  unpacks them into `build/tree/`, adds the app and the licences, and runs makensis.
+- The result: `build/output/QA403Control-Setup-0.1.0.exe` (`build/` is not in git).
+- `packages-lock.json` pins every package version and hash; the same command rebuilds the same tree.
+  `--update` resolves the newest packages and rewrites the lock.
 
-## Install
+## Install (Windows)
 
 1. Double-click `QA403Control-Setup-0.1.0.exe` and accept the administrator prompt.
 2. If ASIO401 is not installed, its own installer opens during setup: finish it.
-3. Start menu: **SpeakerLab > QA403 Control**.
+3. Start menu: **SpeakerLab > QA403 Control** (starts the window with `pythonw`, no console).
+4. Uninstall: Start menu or Windows Settings > Apps. ASIO401 stays; it has its own uninstaller.
 
 ## First test
 
-1. Plug in the QA403 (and pass it to the VM: VirtualBox > Devices > USB > the QA403).
+1. Plug in the QA403 (in a VM: VirtualBox > Devices > USB > the QA403).
 2. Open QA403 Control. Top right should read **device found** (not *device not connected*, not *ASIO401 not installed*).
 3. Change **Input range** and **Output range**. Open `C:\Users\<you>\ASIO401.toml` in Notepad:
    `fullScaleInputLevelDBV` and `fullScaleOutputLevelDBV` follow the choice.
@@ -34,7 +35,13 @@
 
 ## If something fails
 
-- Build stops at step 2 (PyInstaller): send the last 30 lines of the shell.
+- The window does not open: run `"C:\Program Files\SpeakerLab\QA403 Control\ucrt64\bin\python.exe" "C:\Program Files\SpeakerLab\QA403 Control\app\analyzer_control.py"`
+  in a command prompt and send the error text.
 - *ASIO401 not installed* although it was installed: run `regedit` and check that
   `HKEY_LOCAL_MACHINE\SOFTWARE\ASIO\ASIO401` exists; send what you see.
 - *device not connected* with the QA403 plugged in: check the VirtualBox USB filter, then Device Manager.
+
+## Fallback route (build inside Windows)
+
+`build_windows.sh` (MSYS2 UCRT64 shell, PyInstaller) and `analyzer_control.iss` (Inno Setup 6) build the same
+installer inside Windows, if the Linux route ever stops working.

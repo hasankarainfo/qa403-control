@@ -11,6 +11,8 @@ PyGObject (https://pygobject.gnome.org) - GNU LGPL 2.1 or later.
 Python (https://www.python.org) - Python Software Foundation License.
   These libraries are shipped as built by MSYS2 (https://www.msys2.org); their sources are
   available from the MSYS2 package repositories.
-Packaged with PyInstaller (https://pyinstaller.org) - GPL 2 with the bootloader exception.
+Installer made with NSIS (https://nsis.sourceforge.io) - zlib licence.
+The fallback build (build_windows.sh) packages with PyInstaller (https://pyinstaller.org) - GPL 2 with the bootloader exception.
+The exact MSYS2 package versions are listed in packages-lock.json in this folder.
 
 QA403 is a product of QuantAsylum; QA403 Control is not affiliated with QuantAsylum.
