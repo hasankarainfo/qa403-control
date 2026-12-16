@@ -15,10 +15,9 @@ Installer made with NSIS (https://nsis.sourceforge.io) - zlib licence.
 The fallback build (build_windows.sh) packages with PyInstaller (https://pyinstaller.org) - GPL 2 with the bootloader exception.
 The exact MSYS2 package versions are listed in packages-lock.json in this folder.
 
-VB-CABLE Virtual Audio Device, by VB-Audio Software (https://vb-cable.com).
-  Shipped as is; its own setup is run when the cable is missing. VB-CABLE is a donationware,
-  all participations are welcome. Its licence text: VB-CABLE-readme.txt in this folder.
-Hi-Fi Cable, by VB-Audio Software (https://vb-audio.com/Cable/), donationware.
-  Not shipped: downloaded from vb-audio.com at install time when it is missing.
+VB-CABLE and Hi-Fi Cable, by VB-Audio Software (https://vb-cable.com), are not included and
+  not downloaded by this installer. Install them yourself from vb-cable.com if you want Windows
+  sound through the QA403 (VB-CABLE) or the QA403 as a microphone (Hi-Fi Cable). Without them the
+  window, the input and output ranges and REW over ASIO401 work; the installer only detects them.
 
 QA403 is a product of QuantAsylum; QA403 Control is not affiliated with QuantAsylum.

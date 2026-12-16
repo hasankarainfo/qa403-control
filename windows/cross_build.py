@@ -16,7 +16,6 @@ import subprocess
 import sys
 import tarfile
 import urllib.request
-import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.dirname(HERE)
@@ -32,10 +31,6 @@ PREFIX = "mingw-w64-ucrt-x86_64-"
 ROOTS = ["python", "gtk3", "python-gobject", "libusb", "python-numpy"]
 ASIO401_API = "https://api.github.com/repos/dechamps/ASIO401/releases/latest"
 ASIO401_LICENSE = "https://raw.githubusercontent.com/dechamps/ASIO401/%s/LICENSE.txt"
-VB_DOWNLOADS = "https://download.vb-audio.com/Download_CABLE/"
-VBCABLE_ARCHIVE = "VBCABLE_Driver_Pack46.zip"
-HIFI_ARCHIVE = "HiFiCableAsioBridgeSetup_v1007.zip"
-VBCABLE_DIR = os.path.join(BUILD, "vbcable")
 USER_AGENT = "speakerlab-cross-build"
 
 APP_FILES = ["analyzer_control.py", "backend_windows.py", "audio_bridge.py", "qa403_usb.py", "wasapi.py", "rew_filters.py"]
@@ -131,28 +126,17 @@ def resolve_asio401(cache):
             "sha256": digest, "license_url": ASIO401_LICENSE % release["tag_name"]}
 
 
-def resolve_vb_audio(cache, archive):
-    """Pins one of VB-Audio's packs by its download address and sha256."""
-    url = VB_DOWNLOADS + archive
-    path = cached(cache, archive, url)
-    with open(path, "rb") as handle:
-        digest = sha256(handle.read())
-    return {"archive": archive, "url": url, "sha256": digest}
-
-
 def extend_lock(lock, cache):
-    """Adds new roots and VB-Audio's packs to an existing lock; packages already pinned keep their version."""
+    """Adds new roots to an existing lock (packages already pinned keep their version) and drops entries for
+    third-party packs the installer no longer carries."""
     roots = [PREFIX + root for root in ROOTS]
     if lock.get("roots") != roots:
         packages, provides = read_database(cache)
         pinned = {package["name"]: package for package in lock["packages"]}
         lock["packages"] = [pinned.get(p["name"], p) for p in resolve(packages, provides)]
         lock["roots"] = roots
-    lock.pop("scream", None)
-    if "vbcable" not in lock:
-        lock["vbcable"] = resolve_vb_audio(cache, VBCABLE_ARCHIVE)
-    if "hificable" not in lock:
-        lock["hificable"] = resolve_vb_audio(cache, HIFI_ARCHIVE)
+    for key in ("scream", "vbcable", "hificable"):
+        lock.pop(key, None)
     return lock
 
 
@@ -200,15 +184,6 @@ def build_tree(lock, cache):
     asio = lock["asio401"]
     license_path = cached(cache, "ASIO401-%s-LICENSE.txt" % asio["tag"], asio["license_url"])
     shutil.copy2(license_path, os.path.join(licenses, "ASIO401-LICENSE.txt"))
-    vbcable = lock["vbcable"]
-    archive = cached(cache, vbcable["archive"], vbcable["url"], vbcable["sha256"])
-    if os.path.isdir(VBCABLE_DIR):
-        shutil.rmtree(VBCABLE_DIR)
-    with zipfile.ZipFile(archive) as bundle:
-        bundle.extractall(VBCABLE_DIR)
-    shutil.copy2(os.path.join(VBCABLE_DIR, "readme.txt"), os.path.join(licenses, "VB-CABLE-readme.txt"))
-    hifi = lock["hificable"]
-    cached(cache, hifi["archive"], hifi["url"], hifi["sha256"])
 
 
 def nsis_text(text):
@@ -287,19 +262,12 @@ def write_icon():
 
 def run_makensis(lock, cache):
     write_icon()
-    os.makedirs(OUTPUT, exist_ok=True)
-    hifi = lock["hificable"]
-    shutil.copy2(cached(cache, hifi["archive"], hifi["url"], hifi["sha256"]), os.path.join(OUTPUT, hifi["archive"]))
     write_file_list()
     os.makedirs(OUTPUT, exist_ok=True)
     asio = lock["asio401"]
     setup = cached(cache, asio["installer"], asio["url"], asio["sha256"])
     outfile = os.path.join(OUTPUT, "QA403Control-Setup-%s.exe" % lock["app_version"])
     result = subprocess.run(["makensis", "-V3", "-DTREE=" + TREE, "-DASIO401_SETUP=" + setup,
-                             "-DVBCABLE_DIR=" + VBCABLE_DIR,
-                             "-DHIFI_URL=" + lock["hificable"]["url"],
-                             "-DHIFI_SHA256=" + lock["hificable"]["sha256"],
-                             "-DHIFI_ARCHIVE=" + lock["hificable"]["archive"],
                              "-DAPP_VERSION=" + lock["app_version"], "-DOUTFILE=" + outfile, NSIS_SCRIPT],
                             capture_output=True, text=True)
     sys.stdout.write(result.stdout[-3000:])
@@ -319,9 +287,7 @@ def main():
     if arguments.update or not os.path.exists(LOCK):
         packages, provides = read_database(cache)
         lock = {"app_version": "0.1.0", "repository": REPOSITORY, "roots": [PREFIX + r for r in ROOTS],
-                "packages": resolve(packages, provides), "asio401": resolve_asio401(cache),
-                "vbcable": resolve_vb_audio(cache, VBCABLE_ARCHIVE),
-                "hificable": resolve_vb_audio(cache, HIFI_ARCHIVE)}
+                "packages": resolve(packages, provides), "asio401": resolve_asio401(cache)}
         write_lock(lock)
         print("lock written:", len(lock["packages"]), "packages")
     with open(LOCK, encoding="utf-8") as handle:
@@ -330,7 +296,7 @@ def main():
     lock = extend_lock(lock, cache)
     if json.dumps(lock, sort_keys=True) != before:
         write_lock(lock)
-        print("lock extended:", len(lock["packages"]), "packages,", lock["vbcable"]["archive"], lock["hificable"]["archive"])
+        print("lock updated:", len(lock["packages"]), "packages")
     build_tree(lock, cache)
     run_makensis(lock, cache)
 

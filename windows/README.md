@@ -18,8 +18,13 @@ python3 cross_build.py --cache <download folder outside the repository>
 
 ## Install (Windows)
 
-`build/output/` holds two files: the installer EXE and VB-Audio's Hi-Fi Cable zip, unmodified. On a PC without
-internet keep them together in one folder: the installer uses the zip instead of downloading it.
+The installer does not include, download or install VB-Audio's virtual cables (VB-CABLE and Hi-Fi Cable). Install
+them yourself from https://vb-cable.com if you want them; the installer only detects them and logs what it found.
+
+- Without the cables: the window, the input and output ranges, and REW over ASIO401 work.
+- VB-CABLE is needed for Windows sound (YouTube, any program) through the QA403.
+- Hi-Fi Cable is needed for the QA403 input as a microphone in other programs.
+- Installing a cable later: run the installer again ("Only changes") so the cable's devices are renamed.
 
 1. Double-click `QA403Control-Setup-0.1.0.exe` and accept the administrator prompt.
 2. If ASIO401 is not installed, its own installer opens during setup: finish it.
@@ -34,7 +39,8 @@ internet keep them together in one folder: the installer uses the zip instead of
    `fullScaleInputLevelDBV` and `fullScaleOutputLevelDBV` follow the choice.
 4. Press **Start REW**. In REW: Preferences > Soundcard > Driver **ASIO**, device **ASIO401**.
    REW must list the QA403 inputs and outputs. A range change takes effect when REW opens the device again.
-5. Desktop sound, EQ, sample rate, high-pass and the level meter are greyed out on Windows for now.
+5. With VB-CABLE installed, **Desktop sound** plays Windows sound through the QA403; the sample rate stays greyed
+   out on Windows.
 
 ## If something fails
 

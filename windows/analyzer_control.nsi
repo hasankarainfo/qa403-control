@@ -1,5 +1,5 @@
-; One installer: QA403 Control with its portable Python and GTK tree; ASIO401's own installer and VB-Audio's
-; VB-CABLE setup (shipped as is) run when missing; Hi-Fi Cable is downloaded from vb-audio.com when missing.
+; One installer: QA403 Control with its portable Python and GTK tree; ASIO401's own installer runs when missing.
+; VB-Audio's cables are not included: the user installs them from vb-cable.com; this installer only detects them.
 ; Every step goes to logs\install.log. Built by cross_build.py, which passes the defines checked below.
 
 Unicode true
@@ -12,15 +12,6 @@ Unicode true
 !endif
 !ifndef ASIO401_SETUP
   !error "pass -DASIO401_SETUP= (cross_build.py does)"
-!endif
-!ifndef VBCABLE_DIR
-  !error "pass -DVBCABLE_DIR= (cross_build.py does)"
-!endif
-!ifndef HIFI_URL
-  !error "pass -DHIFI_URL= (cross_build.py does)"
-!endif
-!ifndef HIFI_SHA256
-  !error "pass -DHIFI_SHA256= (cross_build.py does)"
 !endif
 !ifndef APP_VERSION
   !error "pass -DAPP_VERSION= (cross_build.py does)"
@@ -43,7 +34,6 @@ Unicode true
 !define LOG_FILE "$INSTDIR\logs\install.log"
 !define BRIDGE_LINK "QA403 sound bridge.lnk"
 !define VBCABLE_SITE "https://vb-cable.com"
-!define VBAUDIO_DONATE "https://shop.vb-audio.com"
 
 Name "${APP_NAME}"
 OutFile "${OUTFILE}"
@@ -150,30 +140,24 @@ Function SkipOnChanges
   ${EndIf}
 FunctionEnd
 
-; VB-Audio's distribution terms: the user sees VB-CABLE as a VB-Audio product, its origin and that it is donationware.
+; VB-Audio's cables are not included; this page says where to get them and what they are for.
 Function CreditPage
   !insertmacro MUI_HEADER_TEXT "VB-CABLE by VB-Audio" "Donationware"
   nsDialogs::Create 1018
   Pop $0
-  ${NSD_CreateLabel} 0 0 100% 36u "VB-CABLE and Hi-Fi Cable are VB-Audio products.$\r$\nVB-CABLE is a donationware, all participations are welcome."
+  ${NSD_CreateLabel} 0 0 100% 24u "VB-CABLE and Hi-Fi Cable are VB-Audio products and are not included in this installer."
   Pop $0
-  ${NSD_CreateLink} 0 44u 100% 12u "${VBCABLE_SITE}"
+  ${NSD_CreateLabel} 0 28u 100% 36u "Install them yourself from vb-cable.com: VB-CABLE for Windows sound through the QA403, Hi-Fi Cable for the QA403 as a microphone. The window, the ranges and REW over ASIO401 work without them."
+  Pop $0
+  ${NSD_CreateLink} 0 68u 100% 12u "${VBCABLE_SITE}"
   Pop $1
   ${NSD_OnClick} $1 OpenCableSite
-  ${NSD_CreateLink} 0 62u 100% 12u "Donate: ${VBAUDIO_DONATE}"
-  Pop $2
-  ${NSD_OnClick} $2 OpenDonation
   nsDialogs::Show
 FunctionEnd
 
 Function OpenCableSite
   Pop $0
   ExecShell "open" "${VBCABLE_SITE}"
-FunctionEnd
-
-Function OpenDonation
-  Pop $0
-  ExecShell "open" "${VBAUDIO_DONATE}"
 FunctionEnd
 
 ; In: $1 unit, $2 its new hash, $3 a probe file, $4 its size. Out: $0 = 1 when the unit must be written.
@@ -246,92 +230,44 @@ Function EndpointPresent
   ${EndIf}
 FunctionEnd
 
-; VB-CABLE's own setup, shipped as is: silent first, visible when the cable is still missing.
-Function InstallVBCable
+; Makes the stereo "CABLE Input" Windows' default playback device when the default is "CABLE In 16 Ch".
+Function SetCableDefault
+  nsExec::ExecToStack '"${PYTHON}" "$INSTDIR\app\wasapi.py" --default-starts "CABLE In 16 Ch"'
+  Pop $8
+  Pop $9
+  !insertmacro Log "Default playback device, exit $8: $9"
+  ${If} $8 == "0"
+    nsExec::ExecToStack '"${PYTHON}" "$INSTDIR\app\wasapi.py" --set-default-render "CABLE Input"'
+    Pop $8
+    Pop $9
+    !insertmacro Log "Default playback device set, exit $8: $9"
+  ${EndIf}
+FunctionEnd
+
+; Logs whether each cable the user installed is present and names the missing ones. Out: $R8 = 1 when at
+; least one cable is present (its ends are then renamed).
+Function CheckCables
+  StrCpy $R8 0
   StrCpy $1 "--has-capture"
   StrCpy $2 "CABLE Output"
   Call EndpointPresent
   ${If} $0 == 1
     !insertmacro Log "VB-CABLE: present."
-    Return
-  ${EndIf}
-  InitPluginsDir
-  SetOutPath "$PLUGINSDIR\vbcable"
-  File /r "${VBCABLE_DIR}\*"
-  !insertmacro Log "VB-CABLE: running its setup (silent)."
-  ExecWait '"$PLUGINSDIR\vbcable\VBCABLE_Setup_x64.exe" -i -h' $5
-  !insertmacro Log "VB-CABLE: setup exit code $5."
-  Sleep 3000
-  Call EndpointPresent
-  ${If} $0 != 1
-    !insertmacro Log "VB-CABLE: still missing; running its setup visibly."
-    ExecWait '"$PLUGINSDIR\vbcable\VBCABLE_Setup_x64.exe"' $5
-    !insertmacro Log "VB-CABLE: setup exit code $5."
-    Sleep 3000
-    Call EndpointPresent
-  ${EndIf}
-  ${If} $0 != 1
-    StrCpy $CableMissing "$CableMissing VB-CABLE"
+    StrCpy $R8 1
+    Call SetCableDefault
   ${Else}
-    StrCpy $R9 1
+    !insertmacro Log "VB-CABLE: not installed (not included; ${VBCABLE_SITE})."
+    StrCpy $CableMissing "$CableMissing VB-CABLE,"
   ${EndIf}
-  SetOutPath "$INSTDIR"
-FunctionEnd
-
-; Makes "CABLE Input" (stereo) Windows' default playback device when this installer just installed VB-CABLE
-; ($R9 = 1) or when the default is "CABLE In 16 Ch".
-Function SetCableDefault
-  ${If} $R9 != 1
-    nsExec::ExecToStack '"${PYTHON}" "$INSTDIR\app\wasapi.py" --default-starts "CABLE In 16 Ch"'
-    Pop $8
-    Pop $9
-    !insertmacro Log "Default playback device, exit $8: $9"
-    ${If} $8 != "0"
-      Return
-    ${EndIf}
-  ${EndIf}
-  nsExec::ExecToStack '"${PYTHON}" "$INSTDIR\app\wasapi.py" --set-default-render "CABLE Input"'
-  Pop $8
-  Pop $9
-  !insertmacro Log "Default playback device set, exit $8: $9"
-FunctionEnd
-
-; Hi-Fi Cable: the pinned zip next to this installer when it is there and its hash matches, else downloaded
-; from vb-audio.com (same hash checked), then its own setup runs.
-Function InstallHiFiCable
-  Call SetCableDefault
   StrCpy $1 "--has-render"
   StrCpy $2 "Hi-Fi Cable Input"
   Call EndpointPresent
   ${If} $0 == 1
     !insertmacro Log "Hi-Fi Cable: present."
-    Return
-  ${EndIf}
-  InitPluginsDir
-  !insertmacro Log "Hi-Fi Cable: looking for $EXEDIR\${HIFI_ARCHIVE}, else downloading ${HIFI_URL}"
-  ${DisableX64FSRedirection}
-  nsExec::ExecToStack `"${POWERSHELL}" -NoProfile -ExecutionPolicy Bypass -Command "$$ErrorActionPreference='Stop'; $$zip='$PLUGINSDIR\hifi.zip'; $$local='$EXEDIR\${HIFI_ARCHIVE}'; if ((Test-Path $$local) -and ((Get-FileHash $$local -Algorithm SHA256).Hash -eq '${HIFI_SHA256}')) { Copy-Item $$local $$zip; 'using the file next to the installer' } else { [Net.ServicePointManager]::SecurityProtocol='Tls12'; Invoke-WebRequest -UseBasicParsing -Uri '${HIFI_URL}' -OutFile $$zip; 'downloaded' }; if ((Get-FileHash $$zip -Algorithm SHA256).Hash -ne '${HIFI_SHA256}') { 'sha256 mismatch'; exit 3 }; Expand-Archive -Force $$zip '$PLUGINSDIR\hifi'; 'unpacked'"`
-  Pop $5
-  Pop $6
-  ${EnableX64FSRedirection}
-  !insertmacro Log "Hi-Fi Cable: download exit $5: $6"
-  StrCpy $0 0
-  ${If} $5 == "0"
-    !insertmacro Log "Hi-Fi Cable: running its setup (silent)."
-    ExecWait '"$PLUGINSDIR\hifi\HiFiCableAsioBridgeSetup.exe" -i -h' $5
-    !insertmacro Log "Hi-Fi Cable: setup exit code $5."
-    Sleep 3000
-    Call EndpointPresent
-    ${If} $0 != 1
-      !insertmacro Log "Hi-Fi Cable: still missing; running its setup visibly."
-      ExecWait '"$PLUGINSDIR\hifi\HiFiCableAsioBridgeSetup.exe"' $5
-      !insertmacro Log "Hi-Fi Cable: setup exit code $5."
-      Sleep 3000
-      Call EndpointPresent
-    ${EndIf}
-  ${EndIf}
-  ${If} $0 != 1
-    StrCpy $CableMissing "$CableMissing Hi-Fi Cable"
+    StrCpy $R8 1
+  ${Else}
+    !insertmacro Log "Hi-Fi Cable: not installed (not included; ${VBCABLE_SITE})."
+    StrCpy $CableMissing "$CableMissing Hi-Fi Cable,"
   ${EndIf}
 FunctionEnd
 
@@ -361,12 +297,13 @@ Section "QA403 Control" SectionMain
 
   Call InstallAsio401IfMissing
   Call RemoveScreamLeftovers
-  Call InstallVBCable
-  Call InstallHiFiCable
-  nsExec::ExecToStack '"${PYTHON}" "$INSTDIR\app\wasapi.py" --rename'
-  Pop $0
-  Pop $1
-  !insertmacro Log "Device names, exit $0: $1"
+  Call CheckCables
+  ${If} $R8 == 1
+    nsExec::ExecToStack '"${PYTHON}" "$INSTDIR\app\wasapi.py" --rename'
+    Pop $0
+    Pop $1
+    !insertmacro Log "Device names, exit $0: $1"
+  ${EndIf}
 
   SetShellVarContext all
   CreateDirectory "${START_FOLDER}"
@@ -403,10 +340,9 @@ SectionEnd
 
 Section "-Finish"
   ${If} $CableMissing != ""
-    StrCpy $FinishText "${APP_NAME} is installed, but not found:$CableMissing. A restart may be needed.$\r$\nWithout internet: keep ${HIFI_ARCHIVE} next to the installer.$\r$\nLog: ${LOG_FILE}"
-    !insertmacro Log "Missing after setup:$CableMissing"
+    StrCpy $FinishText "${APP_NAME} is installed. VB-Audio cables not installed (not included):$CableMissing get them from ${VBCABLE_SITE}. Log: ${LOG_FILE}"
+    !insertmacro Log "Cables not installed:$CableMissing"
   ${EndIf}
-  StrCpy $FinishText "$FinishText$\r$\n$\r$\nVB-CABLE by VB-Audio is donationware: ${VBCABLE_SITE}"
   !insertmacro Log "Done."
   FileClose $LogHandle
 SectionEnd
