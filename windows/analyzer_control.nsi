@@ -41,7 +41,18 @@ VIAddVersionKey "FileDescription" "${APP_NAME} installer"
 VIAddVersionKey "FileVersion" "${APP_VERSION}"
 VIAddVersionKey "LegalCopyright" "SpeakerLab contributors, MIT licence"
 
+!include "nsDialogs.nsh"
+
+; Install type: "changes" writes only the units whose manifest hash differs, "clean" removes the app folders first.
+Var Mode
+Var Earlier
+Var RadioChanges
+Var RadioClean
+
+Page custom ModePage ModePageLeave
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipOnChanges
 !insertmacro MUI_PAGE_LICENSE "${TREE}\licenses\LICENSE"
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipOnChanges
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
@@ -55,6 +66,73 @@ Function .onInit
     Abort
   ${EndIf}
   SetRegView 64
+  ReadRegStr $0 HKLM "${UNINSTALL_KEY}" "InstallLocation"
+  ${If} $0 != ""
+    StrCpy $INSTDIR $0
+  ${EndIf}
+  ${If} $0 != ""
+  ${OrIf} ${FileExists} "$INSTDIR\install-manifest.ini"
+    StrCpy $Earlier 1
+    StrCpy $Mode "changes"
+  ${Else}
+    StrCpy $Earlier 0
+    StrCpy $Mode "clean"
+  ${EndIf}
+FunctionEnd
+
+Function ModePage
+  !insertmacro MUI_HEADER_TEXT "Install type" "QA403 Control"
+  nsDialogs::Create 1018
+  Pop $0
+  ${If} $Earlier == 1
+    ${NSD_CreateRadioButton} 0 0 100% 12u "Only changes"
+    Pop $RadioChanges
+    ${NSD_AddStyle} $RadioChanges ${WS_GROUP}
+    ${NSD_CreateRadioButton} 0 20u 100% 12u "Clean install"
+    Pop $RadioClean
+    ${If} $Mode == "clean"
+      ${NSD_Check} $RadioClean
+    ${Else}
+      ${NSD_Check} $RadioChanges
+    ${EndIf}
+  ${Else}
+    ${NSD_CreateLabel} 0 0 100% 12u "No earlier install found: full install."
+    Pop $0
+  ${EndIf}
+  nsDialogs::Show
+FunctionEnd
+
+Function ModePageLeave
+  ${If} $Earlier == 1
+    ${NSD_GetState} $RadioClean $0
+    ${If} $0 == ${BST_CHECKED}
+      StrCpy $Mode "clean"
+    ${Else}
+      StrCpy $Mode "changes"
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
+Function SkipOnChanges
+  ${If} $Mode == "changes"
+    Abort
+  ${EndIf}
+FunctionEnd
+
+; In: $1 unit, $2 its new hash, $3 a probe file, $4 its size. Out: $0 = 1 when the unit must be written.
+Function UnitNeeded
+  StrCpy $0 1
+  StrCmp $Mode "clean" unit_done
+  ReadINIStr $5 "$INSTDIR\install-manifest.ini" "units" $1
+  StrCmp $5 $2 0 unit_done
+  ClearErrors
+  FileOpen $6 "$INSTDIR\$3" r
+  IfErrors unit_done
+  FileSeek $6 0 END $7
+  FileClose $6
+  StrCmp $7 $4 0 unit_done
+  StrCpy $0 0
+  unit_done:
 FunctionEnd
 
 Function un.onInit
@@ -105,8 +183,18 @@ Function InstallScreamIfMissing
 FunctionEnd
 
 Section "Install"
+  ${If} $Mode == "clean"
+    DetailPrint "Clean install: removing the earlier app folders..."
+    RMDir /r "$INSTDIR\ucrt64"
+    RMDir /r "$INSTDIR\app"
+    RMDir /r "$INSTDIR\licenses"
+    Delete "$INSTDIR\install-manifest.ini"
+  ${Else}
+    DetailPrint "Only changes: unchanged parts are skipped."
+  ${EndIf}
+  !include "${TREE}\..\files.nsh"
   SetOutPath "$INSTDIR"
-  File /r "${TREE}\*"
+  File "/oname=install-manifest.ini" "${TREE}\..\install-manifest.ini"
 
   DetailPrint "Preparing the GTK runtime..."
   nsExec::ExecToLog '"$INSTDIR\ucrt64\bin\gdk-pixbuf-query-loaders.exe" --update-cache'
@@ -139,6 +227,8 @@ Section "Uninstall"
   SetShellVarContext all
   Delete "${START_FOLDER}\${APP_NAME}.lnk"
   Delete "${START_FOLDER}\Uninstall ${APP_NAME}.lnk"
+  Delete "$SMSTARTUP\QA403 sound bridge.lnk"
+  Delete "$INSTDIR\install-manifest.ini"
   RMDir "${START_FOLDER}"
   RMDir /r "$INSTDIR\ucrt64"
   RMDir /r "$INSTDIR\app"

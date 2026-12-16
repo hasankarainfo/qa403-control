@@ -166,6 +166,9 @@ def write_lock(lock):
 
 # ---------- the tree ----------
 
+OWNERS = {}
+
+
 def unpack(path, tree):
     data = unzstd(path)
     with tarfile.open(fileobj=io.BytesIO(data)) as archive:
@@ -173,6 +176,7 @@ def unpack(path, tree):
             if not member.name.startswith("ucrt64/") or SKIPPED.search(member.name):
                 continue
             archive.extract(member, tree, filter="tar")
+            OWNERS[member.name] = os.path.basename(path)
 
 
 def build_tree(lock, cache):
@@ -206,7 +210,54 @@ def build_tree(lock, cache):
         bundle.extractall(SCREAM_DIR)
 
 
+def nsis_text(text):
+    return text.replace("$", "$$")
+
+
+def write_file_list():
+    """Writes build/install-manifest.ini (size and sha256 per file, a hash per unit) and build/files.nsh,
+    which installs unit by unit; a unit is one package, the app, the licences or the build's own files."""
+    units = {}
+    for folder, _folders, names in os.walk(TREE):
+        for name in names:
+            full = os.path.join(folder, name)
+            relative = os.path.relpath(full, TREE).replace(os.sep, "/")
+            with open(full, "rb") as handle:
+                digest = sha256(handle.read())
+            unit = OWNERS.get(relative) or ("generated" if relative.startswith("ucrt64/") else relative.split("/")[0])
+            units.setdefault(unit, []).append((relative, os.path.getsize(full), digest))
+    manifest = ["[units]"]
+    files = ["[files]"]
+    script = []
+    for index, (unit, entries) in enumerate(sorted(units.items())):
+        entries.sort()
+        unit_hash = sha256("\n".join("%s %d %s" % entry for entry in entries).encode("utf-8"))
+        manifest.append("%s=%s" % (unit, unit_hash))
+        files.extend("%s=%d %s" % (relative.replace("/", "\\"), size, digest) for relative, size, digest in entries)
+        probe, probe_size = entries[0][0].replace("/", "\\"), entries[0][1]
+        script += ['StrCpy $1 "%s"' % nsis_text(unit), 'StrCpy $2 "%s"' % unit_hash,
+                   'StrCpy $3 "%s"' % nsis_text(probe), 'StrCpy $4 "%d"' % probe_size,
+                   "Call UnitNeeded", "StrCmp $0 1 0 unit_skip_%d" % index,
+                   'DetailPrint "Writing %s"' % nsis_text(unit)]
+        current = None
+        for relative, _size, _digest in entries:
+            folder = os.path.dirname(relative)
+            if folder != current:
+                target = "$INSTDIR\\" + nsis_text(folder.replace("/", "\\")) if folder else "$INSTDIR"
+                script.append('SetOutPath "%s"' % target)
+                current = folder
+            script.append('File "%s"' % nsis_text(os.path.join(TREE, relative)))
+        script.append("unit_skip_%d:" % index)
+    for path, lines in ((os.path.join(BUILD, "install-manifest.ini"), manifest + files),
+                        (os.path.join(BUILD, "files.nsh"), script)):
+        with open(path + ".tmp", "w", encoding="utf-8") as handle:
+            handle.write("\n".join(lines) + "\n")
+        os.replace(path + ".tmp", path)
+    print("manifest:", len(files) - 1, "files in", len(units), "units")
+
+
 def run_makensis(lock, cache):
+    write_file_list()
     os.makedirs(OUTPUT, exist_ok=True)
     asio = lock["asio401"]
     setup = cached(cache, asio["installer"], asio["url"], asio["sha256"])
