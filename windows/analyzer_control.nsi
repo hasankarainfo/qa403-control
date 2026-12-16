@@ -51,7 +51,10 @@ Var Mode
 Var Earlier
 Var RadioChanges
 Var RadioClean
+Var FinishText
+Var ScreamLog
 
+!define MUI_FINISHPAGE_TEXT "$FinishText"
 Page custom ModePage ModePageLeave
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipOnChanges
 !insertmacro MUI_PAGE_LICENSE "${TREE}\licenses\LICENSE"
@@ -163,21 +166,73 @@ Function InstallAsio401IfMissing
   Delete "$PLUGINSDIR\ASIO401-setup.exe"
 FunctionEnd
 
-; Scream's own unmodified batch installer runs when its driver service is missing; its stream is then sent
-; to this machine (unicast 127.0.0.1:4010) unless the user has set a target already.
+!define DEVCON "$INSTDIR\scream\helpers\devcon-x64.exe"
+
+; In: $R1 text, $R2 needle. Out: $R0 = 1 when the needle is in the text.
+Function FindText
+  StrLen $R3 $R2
+  StrCpy $R4 0
+  StrCpy $R0 0
+  find_loop:
+    StrCpy $R5 $R1 $R3 $R4
+    StrCmp $R5 "" find_done
+    StrCmp $R5 $R2 find_found
+    IntOp $R4 $R4 + 1
+    Goto find_loop
+  find_found:
+    StrCpy $R0 1
+  find_done:
+FunctionEnd
+
+; Out: $0 = 1 when devcon reports a Scream device whose driver is running; the output goes to the log ($9).
+Function ScreamRunning
+  nsExec::ExecToStack '"${DEVCON}" status *Scream'
+  Pop $R6
+  Pop $R1
+  FileWrite $9 "devcon status, exit $R6:$\r$\n$R1$\r$\n"
+  StrCpy $R2 "Driver is running"
+  Call FindText
+  StrCpy $0 $R0
+FunctionEnd
+
+; Scream's driver is installed directly with its own devcon (files kept in the app folder for a rerun and the
+; uninstall); the result is decided by the running device and logged in logs\scream-install.log. Its stream is
+; then sent to this machine (unicast 127.0.0.1:4010) unless the user has set a target already.
 Function InstallScreamIfMissing
-  ReadRegDWORD $0 HKLM "${SCREAM_KEY}" "Type"
-  ${If} $0 == ""
-    InitPluginsDir
-    SetOutPath "$PLUGINSDIR\Scream"
-    File /r "${SCREAM_DIR}\*"
-    DetailPrint "Installing the Scream virtual sound card..."
-    ExecWait '"$SYSDIR\cmd.exe" /c "$PLUGINSDIR\Scream\Install-x64.bat"' $1
-    DetailPrint "Scream installer exit code: $1"
-    SetOutPath "$INSTDIR"
+  StrCpy $FinishText "${APP_NAME} is installed.$\r$\n$\r$\nClick Finish to close Setup."
+  StrCpy $ScreamLog "$INSTDIR\logs\scream-install.log"
+  ${DisableX64FSRedirection}
+  SetOutPath "$INSTDIR\scream\driver"
+  File "${SCREAM_DIR}\driver\x64\*"
+  SetOutPath "$INSTDIR\scream\helpers"
+  File "${SCREAM_DIR}\helpers\devcon-x64.exe"
+  CreateDirectory "$INSTDIR\logs"
+  FileOpen $9 "$ScreamLog" w
+  Call ScreamRunning
+  ${If} $0 == 1
+    DetailPrint "Scream is installed and running."
   ${Else}
-    DetailPrint "Scream is installed."
+    DetailPrint "Installing the Scream virtual sound card..."
+    nsExec::ExecToStack '"${DEVCON}" install "$INSTDIR\scream\driver\Scream.inf" *Scream'
+    Pop $1
+    Pop $2
+    FileWrite $9 "devcon install, exit $1:$\r$\n$2$\r$\n"
+    DetailPrint "Scream install exit code: $1"
+    ${If} $1 == 1
+      SetRebootFlag true
+    ${EndIf}
+    Call ScreamRunning
+    ${If} $0 == 1
+      WriteRegDWORD HKLM "${UNINSTALL_KEY}" "ScreamAddedByUs" 1
+      DetailPrint "Scream is running."
+    ${Else}
+      DetailPrint "Scream device not present; log: $ScreamLog"
+      StrCpy $FinishText "${APP_NAME} is installed, but the Scream sound device is not present.$\r$\n$\r$\nLog: $ScreamLog"
+    ${EndIf}
   ${EndIf}
+  FileClose $9
+  ${EnableX64FSRedirection}
+  SetOutPath "$INSTDIR"
   ReadRegStr $0 HKLM "${SCREAM_KEY}\Options" "UnicastIPv4"
   ${If} $0 == ""
     WriteRegStr HKLM "${SCREAM_KEY}\Options" "UnicastIPv4" "127.0.0.1"
@@ -233,6 +288,15 @@ Section "Uninstall"
   Delete "$SMSTARTUP\QA403 sound bridge.lnk"
   Delete "$INSTDIR\install-manifest.ini"
   RMDir "${START_FOLDER}"
+  ReadRegDWORD $0 HKLM "${UNINSTALL_KEY}" "ScreamAddedByUs"
+  ${If} $0 == 1
+    ${DisableX64FSRedirection}
+    nsExec::ExecToLog '"$INSTDIR\scream\helpers\devcon-x64.exe" remove *Scream'
+    Pop $0
+    ${EnableX64FSRedirection}
+  ${EndIf}
+  RMDir /r "$INSTDIR\scream"
+  RMDir /r "$INSTDIR\logs"
   RMDir /r "$INSTDIR\ucrt64"
   RMDir /r "$INSTDIR\app"
   RMDir /r "$INSTDIR\licenses"
