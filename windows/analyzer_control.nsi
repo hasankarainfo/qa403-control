@@ -389,8 +389,8 @@ SectionEnd
 Section "Start at login" SectionLogin
   SetShellVarContext all
   SetOutPath "$INSTDIR\app"
-  CreateShortcut "$SMSTARTUP\${BRIDGE_LINK}" "${PYTHONW}" '"$INSTDIR\app\audio_bridge.py"' "${APP_ICON}" 0
-  !insertmacro Log "Sound bridge starts at login."
+  CreateShortcut "$SMSTARTUP\${BRIDGE_LINK}" "${PYTHONW}" '"$INSTDIR\app\analyzer_control.py" --tray' "${APP_ICON}" 0
+  !insertmacro Log "QA403 Control starts in the tray at sign-in (desktop sound on)."
 SectionEnd
 
 Section "-Finish"

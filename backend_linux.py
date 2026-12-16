@@ -368,8 +368,8 @@ def on_open():
     return None
 
 
-def on_close():
-    """Closing the window lets the device go."""
+def on_exit():
+    """Exit from the tray menu lets the device go."""
     eq_off(keep_default=True)
     desktop_off()
 

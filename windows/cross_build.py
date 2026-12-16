@@ -31,6 +31,7 @@ PREFIX = "mingw-w64-ucrt-x86_64-"
 ROOTS = ["python", "gtk3", "python-gobject", "libusb", "python-numpy"]
 ASIO401_API = "https://api.github.com/repos/dechamps/ASIO401/releases/latest"
 ASIO401_LICENSE = "https://raw.githubusercontent.com/dechamps/ASIO401/%s/LICENSE.txt"
+APP_VERSION = "0.1.1"
 USER_AGENT = "speakerlab-cross-build"
 
 APP_FILES = ["analyzer_control.py", "backend_windows.py", "audio_bridge.py", "qa403_usb.py", "wasapi.py", "rew_filters.py"]
@@ -137,6 +138,7 @@ def extend_lock(lock, cache):
         lock["roots"] = roots
     for key in ("scream", "vbcable", "hificable"):
         lock.pop(key, None)
+    lock["app_version"] = APP_VERSION
     return lock
 
 
@@ -286,7 +288,7 @@ def main():
     os.makedirs(cache, exist_ok=True)
     if arguments.update or not os.path.exists(LOCK):
         packages, provides = read_database(cache)
-        lock = {"app_version": "0.1.0", "repository": REPOSITORY, "roots": [PREFIX + r for r in ROOTS],
+        lock = {"app_version": APP_VERSION, "repository": REPOSITORY, "roots": [PREFIX + r for r in ROOTS],
                 "packages": resolve(packages, provides), "asio401": resolve_asio401(cache)}
         write_lock(lock)
         print("lock written:", len(lock["packages"]), "packages")

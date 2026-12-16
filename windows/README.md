@@ -12,7 +12,7 @@ python3 cross_build.py --cache <download folder outside the repository>
 - Downloads the MSYS2 UCRT64 packages (Python, GTK 3, PyGObject and their dependencies) from repo.msys2.org and the
   ASIO401 installer and LICENSE.txt from its GitHub release, checks each file's sha256 against `packages-lock.json`,
   unpacks them into `build/tree/`, adds the app and the licences, and runs makensis.
-- The result: `build/output/QA403Control-Setup-0.1.0.exe` (`build/` is not in git).
+- The result: `build/output/QA403Control-Setup-0.1.1.exe` (`build/` is not in git).
 - `packages-lock.json` pins every package version and hash; the same command rebuilds the same tree.
   `--update` resolves the newest packages and rewrites the lock.
 
@@ -30,10 +30,12 @@ makes "CABLE Input" Windows' default output, and it asks once for administrator 
 - Hi-Fi Cable is needed for the QA403 input as a microphone in other programs.
 - Installing a cable later: run the installer again ("Only changes") so the cable's devices are renamed.
 
-1. Double-click `QA403Control-Setup-0.1.0.exe` and accept the administrator prompt.
+1. Double-click `QA403Control-Setup-0.1.1.exe` and accept the administrator prompt.
 2. If ASIO401 is not installed, its own installer opens during setup: finish it.
 3. Start menu: **SpeakerLab > QA403 Control** (starts the window with `pythonw`, no console).
-4. Uninstall: Start menu or Windows Settings > Apps. ASIO401 stays; it has its own uninstaller.
+4. Closing the window leaves a tray icon (click it to open the window); Exit in its right-click menu quits
+   entirely, stops the sound bridge and gives back the default output the window replaced.
+5. Uninstall: Start menu or Windows Settings > Apps. ASIO401 stays; it has its own uninstaller.
 
 ## First test
 

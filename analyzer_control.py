@@ -38,6 +38,49 @@ def to_decibels(fraction):
     return 20 * math.log10(fraction) if fraction > 0 else -150.0
 
 
+def load_indicator():
+    """The Ayatana indicator library on Linux, or None when it is not installed."""
+    try:
+        gi.require_version("AyatanaAppIndicator3", "0.1")
+        from gi.repository import AyatanaAppIndicator3
+        return AyatanaAppIndicator3
+    except (ValueError, ImportError):
+        return None
+
+
+class Tray:
+    """The tray icon: its menu holds Show and Exit; on Windows a click also shows the window.
+    On Linux the Ayatana indicator carries it (no icon when the library is missing); on Windows GTK's status icon."""
+
+    def __init__(self, window, icon_file):
+        self.icon = None
+        self.menu = Gtk.Menu()
+        actions = (("Show", window.open_from_tray), ("Exit", window.exit_all))
+        for label, action in actions:
+            item = Gtk.MenuItem(label=label)
+            item.connect("activate", lambda _item, run=action: run())
+            self.menu.append(item)
+        self.menu.show_all()
+        if sys.platform == "win32":
+            self.icon = Gtk.StatusIcon.new_from_file(icon_file)
+            self.icon.set_tooltip_text("QA403 Control")
+            self.icon.connect("activate", lambda _icon: window.open_from_tray())
+            self.icon.connect("popup-menu", lambda icon, button, when: self.menu.popup(
+                None, None, Gtk.StatusIcon.position_menu, icon, button, when))
+            return
+        indicator = load_indicator()
+        if indicator is None:
+            return
+        self.icon = indicator.Indicator.new("qa403-control", icon_file, indicator.IndicatorCategory.APPLICATION_STATUS)
+        self.icon.set_title("QA403 Control")
+        self.icon.set_status(indicator.IndicatorStatus.ACTIVE)
+        self.icon.set_menu(self.menu)
+        self.icon.set_secondary_activate_target(self.menu.get_children()[0])
+
+    def labels(self):
+        return [item.get_label() for item in self.menu.get_children()]
+
+
 # ---------- window ----------
 
 class ControlWindow(Gtk.Window):
@@ -144,7 +187,8 @@ class ControlWindow(Gtk.Window):
             self.eq_labels[channel] = label
         self.show_filter_counts()
 
-        self.connect("destroy", self.on_close)
+        self.tray = None
+        self.connect("delete-event", self.on_delete)
         # on opening, desktop sound is switched on as if its button were pressed
         problem = backend.on_open()
         if problem:
@@ -309,9 +353,22 @@ class ControlWindow(Gtk.Window):
         self.rew_process = process
         self.refresh()
 
-    def on_close(self, _window):
+    def on_delete(self, _window, _event):
+        """Closing hides the window and leaves the tray icon; without a tray icon it quits as Exit does."""
+        if self.tray is not None and self.tray.icon is not None:
+            self.hide()
+        else:
+            self.exit_all()
+        return True
+
+    def open_from_tray(self):
+        self.show()
+        self.present()
+
+    def exit_all(self):
+        """Stops everything the window started and quits."""
         self.reader.stop()
-        backend.on_close()
+        backend.on_exit()
         Gtk.main_quit()
 
 
@@ -337,7 +394,12 @@ def main():
     set_identity()
     backend.startup()
     window = ControlWindow()
-    window.show_all()
+    window.tray = Tray(window, ICON_FILE)
+    if "--tray" in sys.argv[1:] and window.tray.icon is not None:
+        # --tray: only the icon; the window's contents are ready for Show
+        window.get_child().show_all()
+    else:
+        window.show_all()
     Gtk.main()
 
 

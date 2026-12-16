@@ -1,5 +1,5 @@
 {
-  "app_version": "0.1.0",
+  "app_version": "0.1.1",
   "repository": "https://repo.msys2.org/mingw/ucrt64/",
   "roots": [
     "mingw-w64-ucrt-x86_64-python",

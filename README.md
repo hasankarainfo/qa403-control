@@ -19,12 +19,26 @@ Building the installer on Linux: [windows/README.md](windows/README.md).
 ## Linux
 
 Download `qa403-control_<version>_amd64.deb` from [Releases](../../releases) and install it with a double click,
-or with `sudo apt install ./qa403-control_0.1.0_amd64.deb`. It installs the control window (menu entry
+or with `sudo apt install ./qa403-control_0.1.1_amd64.deb`. It installs the control window (menu entry
 **QA403 Control**, command `qa403-control`), the bundled ALSA driver, the sound devices `qa40x` and `qa40x_plug` and
 device access; each user's settings and filter files live in `~/.config/qa403-control`. Unplug the analyzer and plug
 it in again after the install. Remove it with `sudo apt remove qa403-control`.
 
+On both systems, closing the window leaves a tray icon and the sound keeps running; Exit in the icon's menu quits entirely.
+
 From a source clone instead: run `sudo sh install.sh` in the clone; it sets up the same things pointing at the clone.
+
+## Room correction filters with REW
+
+1. Measure one speaker alone: in QA403 Control choose **Direct (REW)**, press **Start REW** and measure in REW.
+2. In REW's EQ window choose the **Generic** equaliser.
+3. Set the target curve in **Target Settings**.
+4. Press **Match Response to Target**.
+5. Save the filters with **Export filter settings as text** (in the **File** menu, also in the EQ window's
+   **Filter Tasks**).
+6. Do the same for the other speaker.
+7. In QA403 Control choose **Desktop sound**, load the two files with **Left filter** and **Right filter**, and
+   switch **EQ** on.
 
 ## License
 

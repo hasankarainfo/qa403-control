@@ -338,6 +338,7 @@ def ask_for_rename():
 
 CABLE_MARK = os.path.join(BRIDGE_FOLDER, "cable-rename-asked.json")
 WINDOW_LOG = os.path.join(BRIDGE_FOLDER, "window.log")
+PREVIOUS_DEFAULT = os.path.join(BRIDGE_FOLDER, "previous-default-output.json")
 
 
 def cable_of(end):
@@ -386,6 +387,12 @@ def finish_cable_setup(desktop_mode):
     make_default, ask, present = cable_actions(ends, read_mark())
     if desktop_mode and make_default:
         try:
+            name, identity = wasapi.default_render()
+            if not name.endswith(wasapi.CABLE_ENDS["CABLE Input"][1]):
+                os.makedirs(BRIDGE_FOLDER, exist_ok=True)
+                with open(PREVIOUS_DEFAULT + ".tmp", "w", encoding="utf-8") as handle:
+                    json.dump({"name": name, "id": identity}, handle, indent=2, ensure_ascii=False)
+                os.replace(PREVIOUS_DEFAULT + ".tmp", PREVIOUS_DEFAULT)
             done = wasapi.set_default_render("CABLE Input")
             log_line("default output VB-CABLE: %s" % ("set" if done else "not found"))
         except OSError as error:
@@ -421,8 +428,22 @@ def on_open():
     return None
 
 
-def on_close():
-    """The bridge keeps playing after the window closes."""
+def on_exit():
+    """Exit from the tray menu: stops the bridge and gives back the default output the window replaced."""
+    desktop_off()
+    try:
+        with open(PREVIOUS_DEFAULT, encoding="utf-8") as handle:
+            previous = json.load(handle)
+    except (OSError, ValueError):
+        return
+    try:
+        import wasapi
+        wasapi.start_com()
+        wasapi.set_default_id(previous["id"])
+        log_line("default output given back to %s" % previous.get("name", previous["id"]))
+    except (OSError, KeyError) as error:
+        log_line("default output not given back: %s" % error)
+    os.remove(PREVIOUS_DEFAULT)
 
 
 def start_rew():

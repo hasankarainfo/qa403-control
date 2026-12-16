@@ -17,7 +17,7 @@ STAGE = os.path.join(BUILD, "package")
 OUTPUT = os.path.join(BUILD, "output")
 
 PACKAGE = "qa403-control"
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 ARCHITECTURE = "amd64"
 TOOL_DIR = "usr/lib/qa403-control"
 PLUGIN = "libasound_module_pcm_qa40x.so"
@@ -30,6 +30,7 @@ DEPENDS = [
     "python3 (>= 3.8)",
     "python3-gi",
     "gir1.2-gtk-3.0",
+    "gir1.2-ayatanaappindicator3-0.1",
     "libasound2t64 | libasound2",
     "libusb-1.0-0",
     "pipewire-bin",
@@ -75,6 +76,15 @@ Exec=qa403-control
 Icon=qa403-control
 Terminal=false
 Categories=AudioVideo;Audio;
+"""
+
+AUTOSTART = """[Desktop Entry]
+Type=Application
+Name=QA403 Control
+Comment=Starts QA403 Control in the tray with desktop sound
+Exec=qa403-control --tray
+Icon=qa403-control
+Terminal=false
 """
 
 UDEV_RELOAD = """#!/bin/sh
@@ -144,6 +154,7 @@ def main():
     write("etc/alsa/conf.d/60-qa40x.conf", ALSA_CONF)
     write("usr/bin/qa403-control", LAUNCHER, 0o755)
     write("usr/share/applications/qa403-control.desktop", DESKTOP)
+    write("etc/xdg/autostart/qa403-control.desktop", AUTOSTART)
     copy(os.path.join(ROOT, "qa403_icon.svg"), "usr/share/icons/hicolor/scalable/apps/qa403-control.svg")
     with open(os.path.join(ROOT, "LICENSE"), encoding="utf-8") as handle:
         notice = "QA403 Control, MIT License:\n\n" + handle.read()
@@ -162,7 +173,7 @@ def main():
         "Depends: " + ", ".join(DEPENDS),
         DESCRIPTION,
     ]) + "\n")
-    write("DEBIAN/conffiles", "/etc/alsa/conf.d/60-qa40x.conf\n")
+    write("DEBIAN/conffiles", "/etc/alsa/conf.d/60-qa40x.conf\n/etc/xdg/autostart/qa403-control.desktop\n")
     write("DEBIAN/postinst", UDEV_RELOAD, 0o755)
     write("DEBIAN/postrm", UDEV_RELOAD, 0o755)
 

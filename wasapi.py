@@ -274,16 +274,39 @@ def create(class_guid, interface_guid):
     return instance.value
 
 
-def default_render_name():
-    """The name of Windows' default playback device."""
+def device_id(device):
+    """The endpoint id string of a device object."""
+    identity = ctypes.c_void_p()
+    method(device, 5, ctypes.POINTER(ctypes.c_void_p))(ctypes.byref(identity))
+    text = ctypes.wstring_at(identity.value)
+    ctypes.windll.ole32.CoTaskMemFree(identity)
+    return text
+
+
+def default_render():
+    """(name, endpoint id) of Windows' default playback device."""
     enumerator = create(ENUMERATOR_CLASS, ENUMERATOR_INTERFACE)
     device = ctypes.c_void_p()
     method(enumerator, 4, ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_void_p))(
         RENDER, 0, ctypes.byref(device))
-    name = friendly_name(device.value)
+    name, identity = friendly_name(device.value), device_id(device.value)
     release(device.value)
     release(enumerator)
-    return name
+    return name, identity
+
+
+def default_render_name():
+    """The name of Windows' default playback device."""
+    return default_render()[0]
+
+
+def set_default_id(identity):
+    """Makes the playback endpoint with this id the default for every role."""
+    policy = create(POLICY_CLASS, POLICY_INTERFACE)
+    setter = method(policy, 13, ctypes.c_wchar_p, ctypes.c_int)
+    for role in (0, 1, 2):
+        setter(identity, role)
+    release(policy)
 
 
 def set_default_render(prefix):
@@ -291,16 +314,9 @@ def set_default_render(prefix):
     device = find(RENDER, prefix)
     if not device:
         return False
-    identity = ctypes.c_void_p()
-    method(device, 5, ctypes.POINTER(ctypes.c_void_p))(ctypes.byref(identity))
-    policy = create(POLICY_CLASS, POLICY_INTERFACE)
-    setter = method(policy, 13, ctypes.c_wchar_p, ctypes.c_int)
-    text = ctypes.wstring_at(identity.value)
-    for role in (0, 1, 2):
-        setter(text, role)
-    release(policy)
-    ctypes.windll.ole32.CoTaskMemFree(identity)
+    identity = device_id(device)
     release(device)
+    set_default_id(identity)
     return True
 
 
