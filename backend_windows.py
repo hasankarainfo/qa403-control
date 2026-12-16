@@ -242,6 +242,7 @@ def desktop_on():
     flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
     subprocess.Popen([pythonw, BRIDGE_SCRIPT], creationflags=flags, close_fds=True)
     wait_for(lambda: bool(bridge_status()))
+    finish_cable_setup(desktop_mode=True)
 
 
 def desktop_off():
@@ -325,6 +326,75 @@ class LevelReader:
             GLib.idle_add(self.on_levels, left, right)
 
 
+# ---------- the cables: default output and names, finished by the window ----------
+
+def ask_for_rename():
+    """Asks Windows for administrator permission (its elevation prompt) to rename the cable ends; True when started."""
+    python = os.path.join(os.path.dirname(sys.executable), "python.exe")
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wasapi.py")
+    result = ctypes.windll.shell32.ShellExecuteW(None, "runas", python, '"%s" --rename' % script, None, 0)
+    return result > 32
+
+
+CABLE_MARK = os.path.join(BRIDGE_FOLDER, "cable-rename-asked.json")
+WINDOW_LOG = os.path.join(BRIDGE_FOLDER, "window.log")
+
+
+def cable_of(end):
+    return "Hi-Fi Cable" if end.startswith("Hi-Fi") else "VB-CABLE"
+
+
+def cable_actions(ends, asked):
+    """(make the stereo VB-CABLE end the default output, ask once for the rename, the cables present).
+    ends: {VB-Audio's end name: current name or None}; asked: the cables present when the window last asked."""
+    present = sorted({cable_of(end) for end, name in ends.items() if name})
+    vbcable = bool(ends.get("CABLE Input"))
+    vb_names_left = any(name and name.startswith(end) for end, name in ends.items())
+    return vbcable, vb_names_left and present != asked, present
+
+
+def read_mark():
+    try:
+        with open(CABLE_MARK, encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, ValueError):
+        return None
+
+
+def write_mark(present):
+    os.makedirs(BRIDGE_FOLDER, exist_ok=True)
+    with open(CABLE_MARK + ".tmp", "w", encoding="utf-8") as handle:
+        json.dump(present, handle, indent=2)
+    os.replace(CABLE_MARK + ".tmp", CABLE_MARK)
+
+
+def log_line(text):
+    os.makedirs(BRIDGE_FOLDER, exist_ok=True)
+    with open(WINDOW_LOG, "a", encoding="utf-8") as handle:
+        handle.write("%s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), text))
+
+
+def finish_cable_setup(desktop_mode):
+    """In desktop sound mode makes VB-CABLE's stereo end Windows' default output; asks once for the rename."""
+    try:
+        import wasapi
+        wasapi.start_com()
+        ends = wasapi.cable_ends()
+    except OSError as error:
+        log_line("cables: %s" % error)
+        return
+    make_default, ask, present = cable_actions(ends, read_mark())
+    if desktop_mode and make_default:
+        try:
+            done = wasapi.set_default_render("CABLE Input")
+            log_line("default output VB-CABLE: %s" % ("set" if done else "not found"))
+        except OSError as error:
+            log_line("default output VB-CABLE: %s" % error)
+    if ask:
+        write_mark(present)
+        log_line("rename asked for %s: %s" % (", ".join(present), "started" if ask_for_rename() else "refused"))
+
+
 # ---------- REW ----------
 
 def find_rew():
@@ -340,11 +410,14 @@ def startup():
 
 
 def on_open():
-    """Starts the sound bridge as the Linux window starts desktop sound; returns an error text or None."""
+    """Starts the sound bridge as the Linux window starts desktop sound and finishes the cable setup; returns an
+    error text or None."""
     if device_present() and not analyzer_nodes():
         desktop_on()
         if not analyzer_nodes():
             return DESKTOP_FAILED
+    else:
+        finish_cable_setup(desktop_mode=bool(analyzer_nodes()))
     return None
 
 

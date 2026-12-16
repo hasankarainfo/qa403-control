@@ -19,6 +19,7 @@ VB-CABLE and Hi-Fi Cable, by VB-Audio Software (https://vb-cable.com), are not i
   not downloaded by this installer. Install them yourself from vb-cable.com if you want Windows
   sound through the QA403 (VB-CABLE) or the QA403 as a microphone (Hi-Fi Cable). Without them the
   window, the input and output ranges and REW over ASIO401 work; the installer only detects them.
-  When one is missing, the installer offers to open VB-Audio's download page (https://vb-audio.com/Cable/).
+  When one is missing, the installer offers download buttons that open VB-Audio's own files in the browser;
+  after the user installs them, the control window sets the default output and names them by itself.
 
 QA403 is a product of QuantAsylum; QA403 Control is not affiliated with QuantAsylum.

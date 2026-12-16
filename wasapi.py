@@ -145,6 +145,19 @@ def set_description(device, text):
     release(store.value)
 
 
+def cable_ends():
+    """{VB-Audio's name of each cable end: that end's current name, or None when its cable is missing}."""
+    found = {}
+    for original, (flow, bracket, _ours) in CABLE_ENDS.items():
+        name = None
+        for current, device in endpoints(flow):
+            if name is None and current.endswith(bracket) and not current.startswith(OTHER_END):
+                name = current
+            release(device)
+        found[original] = name
+    return found
+
+
 def rename_ends(restore=False):
     """Gives the cable ends this tool's names, or VB-Audio's back; returns (all done, lines for the log)."""
     lines, done = [], True

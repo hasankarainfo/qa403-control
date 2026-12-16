@@ -57,8 +57,9 @@ Var LogHandle
 Var CableMissing
 Var VBCableMissing
 Var HiFiMissing
-Var OpenCablePage
 !define CABLE_DOWNLOAD_PAGE "https://vb-audio.com/Cable/"
+!define VBCABLE_ZIP_URL "https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip"
+!define HIFI_ZIP_URL "https://download.vb-audio.com/Download_CABLE/HiFiCableAsioBridgeSetup_v1007.zip"
 
 !define MUI_FINISHPAGE_TEXT "$FinishText"
 Page custom ModePage ModePageLeave
@@ -69,7 +70,7 @@ Page custom CreditPage
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
-Page custom CablesPage CablesPageLeave
+Page custom CablesPage
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -278,37 +279,51 @@ Function CheckCables
   ${EndIf}
 FunctionEnd
 
-; Shown after the install only when a cable is missing: what each missing cable is for and how to install it.
-; Leaving it with the box ticked opens VB-Audio's download page; nothing of VB-Audio's is downloaded or run here.
+; Shown after the install only when a cable is missing: one download button per missing cable, opening that
+; cable's zip on VB-Audio's own server in the browser; nothing of VB-Audio's is downloaded or run by this installer.
 Function CablesPage
   ${If} $CableMissing == ""
     Abort
   ${EndIf}
   nsDialogs::Create 1018
   Pop $0
+  ${NSD_CreateLabel} 0 0 100% 20u "VB-CABLE and Hi-Fi Cable are VB-Audio products (donationware) and are not included."
+  Pop $0
   ${If} $VBCableMissing == 1
-    ${NSD_CreateLabel} 0 0 100% 20u "VB-CABLE is missing: it carries Windows sound through the QA403."
+    ${NSD_CreateButton} 0 24u 45% 14u "Download VB-CABLE"
+    Pop $1
+    ${NSD_OnClick} $1 DownloadVBCable
+    ${NSD_CreateLabel} 47% 27u 53% 12u "Windows sound through the QA403"
     Pop $0
   ${EndIf}
   ${If} $HiFiMissing == 1
-    ${NSD_CreateLabel} 0 22u 100% 20u "Hi-Fi Cable is missing: it makes the QA403 a microphone in other programs."
+    ${NSD_CreateButton} 0 42u 45% 14u "Download Hi-Fi Cable"
+    Pop $1
+    ${NSD_OnClick} $1 DownloadHiFiCable
+    ${NSD_CreateLabel} 47% 45u 53% 12u "The QA403 as a microphone in other programs"
     Pop $0
   ${EndIf}
-  ${NSD_CreateLabel} 0 46u 100% 20u "On VB-Audio's page download each missing cable, extract the archive and run its setup as administrator."
+  ${NSD_CreateLabel} 0 64u 100% 30u "Extract the zip, run its setup as administrator and restart Windows. QA403 Control finishes the rest by itself on its next start."
   Pop $0
-  ${NSD_CreateLabel} 0 68u 100% 20u "Then restart Windows; QA403 Control finds the cables."
-  Pop $0
-  ${NSD_CreateCheckbox} 0 94u 100% 12u "Open VB-Audio's download page"
-  Pop $OpenCablePage
-  ${NSD_Check} $OpenCablePage
+  ${NSD_CreateLink} 0 98u 100% 12u "${CABLE_DOWNLOAD_PAGE}"
+  Pop $1
+  ${NSD_OnClick} $1 OpenCablesPage
   nsDialogs::Show
 FunctionEnd
 
-Function CablesPageLeave
-  ${NSD_GetState} $OpenCablePage $0
-  ${If} $0 == ${BST_CHECKED}
-    ExecShell "open" "${CABLE_DOWNLOAD_PAGE}"
-  ${EndIf}
+Function DownloadVBCable
+  Pop $0
+  ExecShell "open" "${VBCABLE_ZIP_URL}"
+FunctionEnd
+
+Function DownloadHiFiCable
+  Pop $0
+  ExecShell "open" "${HIFI_ZIP_URL}"
+FunctionEnd
+
+Function OpenCablesPage
+  Pop $0
+  ExecShell "open" "${CABLE_DOWNLOAD_PAGE}"
 FunctionEnd
 
 Section "QA403 Control" SectionMain
