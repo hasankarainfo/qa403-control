@@ -1,5 +1,6 @@
 ; One installer: QA403 Control with its portable Python and GTK tree; ASIO401's own installer runs when missing.
-; VB-Audio's cables are not included: the user installs them from vb-cable.com; this installer only detects them.
+; VB-CABLE (VB-Audio's driver pack, unmodified, with VB-Audio's permission) is installed silently when missing;
+; Hi-Fi Cable is not included: the user installs it, offered as a download after the install.
 ; Every step goes to logs\install.log. Built by cross_build.py, which passes the defines checked below.
 
 Unicode true
@@ -19,12 +20,17 @@ Unicode true
 !ifndef OUTFILE
   !error "pass -DOUTFILE= (cross_build.py does)"
 !endif
+!ifndef VBCABLE_DIR
+  !error "pass -DVBCABLE_DIR= (cross_build.py does)"
+!endif
 
 !define APP_NAME "QA403 Control"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\QA403Control"
 !define ASIO401_KEY "SOFTWARE\ASIO\ASIO401"
 !define SCREAM_KEY "SYSTEM\CurrentControlSet\Services\Scream"
-!define START_FOLDER "$SMPROGRAMS\SpeakerLab"
+!define START_FOLDER "$SMPROGRAMS\QA403 Control"
+!define OLD_INSTALL_DIR "$PROGRAMFILES64\SpeakerLab\QA403 Control"
+!define OLD_START_FOLDER "$SMPROGRAMS\SpeakerLab"
 !define PYTHONW "$INSTDIR\ucrt64\bin\pythonw.exe"
 !define PYTHON "$INSTDIR\ucrt64\bin\python.exe"
 !define POWERSHELL "$WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
@@ -37,7 +43,7 @@ Unicode true
 
 Name "${APP_NAME}"
 OutFile "${OUTFILE}"
-InstallDir "$PROGRAMFILES64\SpeakerLab\QA403 Control"
+InstallDir "$PROGRAMFILES64\QA403 Control"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 VIProductVersion "${APP_VERSION}.0"
@@ -57,11 +63,14 @@ Var LogHandle
 Var CableMissing
 Var VBCableMissing
 Var HiFiMissing
+Var VBCableInstalled
 !define CABLE_DOWNLOAD_PAGE "https://vb-audio.com/Cable/"
 !define VBCABLE_ZIP_URL "https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip"
 !define HIFI_ZIP_URL "https://download.vb-audio.com/Download_CABLE/HiFiCableAsioBridgeSetup_v1007.zip"
+!define VBCABLE_SETUP "VBCABLE_Setup_x64.exe"
 
 !define MUI_FINISHPAGE_TEXT "$FinishText"
+!define MUI_FINISHPAGE_TEXT_REBOOT "$FinishText"
 Page custom ModePage ModePageLeave
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipOnChanges
 !insertmacro MUI_PAGE_LICENSE "${TREE}\licenses\LICENSE"
@@ -89,6 +98,7 @@ Function .onInit
   SetRegView 64
   ReadRegStr $0 HKLM "${UNINSTALL_KEY}" "InstallLocation"
   ${If} $0 != ""
+  ${AndIf} $0 != "${OLD_INSTALL_DIR}"
     StrCpy $INSTDIR $0
   ${EndIf}
   ${If} $0 != ""
@@ -146,24 +156,69 @@ Function SkipOnChanges
   ${EndIf}
 FunctionEnd
 
-; VB-Audio's cables are not included; this page says where to get them and what they are for.
+; VB-Audio's four points for VB-CABLE, what this installer does with it, and Hi-Fi Cable not being included.
 Function CreditPage
   !insertmacro MUI_HEADER_TEXT "VB-CABLE by VB-Audio" "Donationware"
   nsDialogs::Create 1018
   Pop $0
-  ${NSD_CreateLabel} 0 0 100% 24u "VB-CABLE and Hi-Fi Cable are VB-Audio products and are not included in this installer."
+  ${NSD_CreateLabel} 0 0 100% 12u "VB-CABLE is developed by VB-Audio."
   Pop $0
-  ${NSD_CreateLabel} 0 28u 100% 36u "Install them yourself from vb-cable.com: VB-CABLE for Windows sound through the QA403, Hi-Fi Cable for the QA403 as a microphone. The window, the ranges and REW over ASIO401 work without them."
+  ${NSD_CreateLabel} 0 14u 100% 12u "Its official website is www.vb-cable.com:"
   Pop $0
-  ${NSD_CreateLink} 0 68u 100% 12u "${VBCABLE_SITE}"
+  ${NSD_CreateLink} 0 28u 100% 12u "${VBCABLE_SITE}"
   Pop $1
   ${NSD_OnClick} $1 OpenCableSite
+  ${NSD_CreateLabel} 0 42u 100% 12u "VB-CABLE is distributed as donationware."
+  Pop $0
+  ${NSD_CreateLabel} 0 56u 100% 20u "If you find it useful, you are welcome to support VB-Audio by a donation or a licence."
+  Pop $0
+  ${NSD_CreateLabel} 0 80u 100% 20u "This installer includes VB-CABLE unmodified and installs it only when it is missing."
+  Pop $0
+  ${NSD_CreateLabel} 0 104u 100% 20u "Hi-Fi Cable (the QA403 as a microphone) is not included; it is offered as a download after the install."
+  Pop $0
   nsDialogs::Show
 FunctionEnd
 
 Function OpenCableSite
   Pop $0
   ExecShell "open" "${VBCABLE_SITE}"
+FunctionEnd
+
+; Stops every process whose program lies under the install folder or the old folder (the tray app holds the
+; runtime's files), logs each one, and waits up to 5 seconds until none is left.
+!macro StopAppProcesses PREFIX
+Function ${PREFIX}StopAppProcesses
+  ${DisableX64FSRedirection}
+  nsExec::ExecToStack `"${POWERSHELL}" -NoProfile -ExecutionPolicy Bypass -Command "$$folders = @('$INSTDIR\', '${OLD_INSTALL_DIR}\'); for ($$round = 0; $$round -lt 10; $$round++) { $$left = @(Get-Process | Where-Object { $$p = $$_.Path; $$_.Id -ne $$PID -and $$p -and @($$folders | Where-Object { $$p -like ($$_ + '*') }).Count -gt 0 }); if ($$left.Count -eq 0) { 'none left'; exit 0 }; foreach ($$proc in $$left) { 'stopping ' + $$proc.Id + ' ' + $$proc.Path; Stop-Process -Id $$proc.Id -Force -ErrorAction SilentlyContinue }; Start-Sleep -Milliseconds 500 }; 'still running after 5 s'; exit 1"`
+  Pop $5
+  Pop $6
+  ${EnableX64FSRedirection}
+  !insertmacro Log "Running app processes, exit $5: $6"
+FunctionEnd
+!macroend
+!insertmacro StopAppProcesses ""
+!insertmacro StopAppProcesses "un."
+
+; The install moved from the SpeakerLab folders to QA403 Control: removes the old program folder whole, then the
+; SpeakerLab parent only if empty, and the old Start menu shortcuts with their folder only if empty. The user's
+; settings live outside the program folder and are not touched.
+Function RemoveOldFolders
+  ${If} ${FileExists} "${OLD_INSTALL_DIR}\*.*"
+    RMDir /r "${OLD_INSTALL_DIR}"
+    ${If} ${FileExists} "${OLD_INSTALL_DIR}\*.*"
+      !insertmacro Log "Old folder ${OLD_INSTALL_DIR}: some files could not be removed (in use)."
+    ${Else}
+      !insertmacro Log "Old folder ${OLD_INSTALL_DIR}: removed."
+    ${EndIf}
+    RMDir "$PROGRAMFILES64\SpeakerLab"
+  ${EndIf}
+  SetShellVarContext all
+  ${If} ${FileExists} "${OLD_START_FOLDER}\${APP_NAME}.lnk"
+    Delete "${OLD_START_FOLDER}\${APP_NAME}.lnk"
+    Delete "${OLD_START_FOLDER}\Uninstall ${APP_NAME}.lnk"
+    RMDir "${OLD_START_FOLDER}"
+    !insertmacro Log "Old Start menu shortcuts in ${OLD_START_FOLDER}: removed."
+  ${EndIf}
 FunctionEnd
 
 ; In: $1 unit, $2 its new hash, $3 a probe file, $4 its size. Out: $0 = 1 when the unit must be written.
@@ -250,8 +305,10 @@ Function SetCableDefault
   ${EndIf}
 FunctionEnd
 
-; Logs whether each cable the user installed is present and names the missing ones. Out: $R8 = 1 when at
-; least one cable is present (its ends are then renamed).
+; Logs whether each cable is present. A missing VB-CABLE is installed with VB-Audio's own setup from the bundled
+; pack, silently and from the pack's folder; exit 0 sets the reboot flag (its devices appear after the restart),
+; another exit code keeps it missing. Hi-Fi Cable is only detected. Names the missing ones.
+; Out: $R8 = 1 when at least one cable is present now (its ends are then renamed).
 Function CheckCables
   StrCpy $R8 0
   StrCpy $1 "--has-capture"
@@ -262,9 +319,21 @@ Function CheckCables
     StrCpy $R8 1
     Call SetCableDefault
   ${Else}
-    !insertmacro Log "VB-CABLE: not installed (not included; ${VBCABLE_SITE})."
-    StrCpy $CableMissing "$CableMissing VB-CABLE,"
-    StrCpy $VBCableMissing 1
+    InitPluginsDir
+    SetOutPath "$PLUGINSDIR\vbcable"
+    File /r "${VBCABLE_DIR}\*"
+    !insertmacro Log "VB-CABLE: missing; running VB-Audio's setup: ${VBCABLE_SETUP} -h -i -H"
+    ExecWait '"$PLUGINSDIR\vbcable\${VBCABLE_SETUP}" -h -i -H' $6
+    SetOutPath "$INSTDIR"
+    ${If} $6 == 0
+      !insertmacro Log "VB-CABLE: setup exit code 0, installed; its devices appear after the restart."
+      SetRebootFlag true
+      StrCpy $VBCableInstalled 1
+    ${Else}
+      !insertmacro Log "VB-CABLE: setup exit code $6: the driver is in use (a player, this program or the sound control panel) or the setup did not run as administrator."
+      StrCpy $CableMissing "$CableMissing VB-CABLE,"
+      StrCpy $VBCableMissing 1
+    ${EndIf}
   ${EndIf}
   StrCpy $1 "--has-render"
   StrCpy $2 "Hi-Fi Cable Input"
@@ -279,8 +348,8 @@ Function CheckCables
   ${EndIf}
 FunctionEnd
 
-; Shown after the install only when a cable is missing: one download button per missing cable, opening that
-; cable's zip on VB-Audio's own server in the browser; nothing of VB-Audio's is downloaded or run by this installer.
+; Shown after the install only when a cable is still missing (Hi-Fi Cable, or VB-CABLE whose setup failed): one
+; download button per missing cable, opening that cable's zip on VB-Audio's own server in the browser.
 Function CablesPage
   ${If} $CableMissing == ""
     Abort
@@ -328,6 +397,13 @@ FunctionEnd
 
 Section "QA403 Control" SectionMain
   SectionIn RO
+  CreateDirectory "$INSTDIR\logs"
+  FileOpen $LogHandle "${LOG_FILE}" w
+  !insertmacro Log "${APP_NAME} ${APP_VERSION}: install type $Mode, folder $INSTDIR"
+  Call StopAppProcesses
+  ${If} $INSTDIR != "${OLD_INSTALL_DIR}"
+    Call RemoveOldFolders
+  ${EndIf}
   ${If} $Mode == "clean"
     RMDir /r "$INSTDIR\ucrt64"
     RMDir /r "$INSTDIR\app"
@@ -338,9 +414,6 @@ Section "QA403 Control" SectionMain
   SetOutPath "$INSTDIR"
   File "/oname=install-manifest.ini" "${TREE}\..\install-manifest.ini"
 
-  CreateDirectory "$INSTDIR\logs"
-  FileOpen $LogHandle "${LOG_FILE}" w
-  !insertmacro Log "${APP_NAME} ${APP_VERSION}: install type $Mode, folder $INSTDIR"
   nsExec::ExecToStack '"$INSTDIR\ucrt64\bin\gdk-pixbuf-query-loaders.exe" --update-cache'
   Pop $0
   Pop $1
@@ -394,8 +467,11 @@ Section "Start at login" SectionLogin
 SectionEnd
 
 Section "-Finish"
+  ${If} $VBCableInstalled == 1
+    StrCpy $FinishText "$FinishText VB-CABLE was installed: Windows must restart to finish it."
+  ${EndIf}
   ${If} $CableMissing != ""
-    StrCpy $FinishText "${APP_NAME} is installed. VB-Audio cables not installed (not included):$CableMissing get them from ${VBCABLE_SITE}. Log: ${LOG_FILE}"
+    StrCpy $FinishText "$FinishText Not installed:$CableMissing see ${VBCABLE_SITE}. Log: ${LOG_FILE}"
     !insertmacro Log "Cables not installed:$CableMissing"
   ${EndIf}
   !insertmacro Log "Done."
@@ -404,6 +480,7 @@ SectionEnd
 
 ; Removes only what the installer wrote; ASIO401 and VB-Audio's cables stay, they have their own uninstallers.
 Section "Uninstall"
+  Call un.StopAppProcesses
   SetShellVarContext all
   Delete "${START_FOLDER}\${APP_NAME}.lnk"
   Delete "${START_FOLDER}\Uninstall ${APP_NAME}.lnk"

@@ -18,12 +18,13 @@ python3 cross_build.py --cache <download folder outside the repository>
 
 ## Install (Windows)
 
-The installer does not include, download or install VB-Audio's virtual cables (VB-CABLE and Hi-Fi Cable). Install
-them yourself from https://vb-cable.com if you want them; the installer only detects them and logs what it found.
-When a cable is missing, a page after the install has a download button per missing cable (it opens that cable's
-zip on VB-Audio's server in the browser) and a link to https://vb-audio.com/Cable/. Extract the zip, run its setup
-as administrator and restart Windows; QA403 Control finishes the rest on its next start: in desktop sound mode it
-makes "CABLE Input" Windows' default output, and it asks once for administrator permission to rename the cables.
+VB-CABLE is included unmodified, with VB-Audio's permission: it is developed by VB-Audio, its official website is
+www.vb-cable.com, it is distributed as donationware, and you are welcome to support VB-Audio by a donation or a
+licence if you find it useful. When VB-CABLE is missing, the installer runs VB-Audio's own setup silently and offers
+a restart at the end. Hi-Fi Cable is not included: when it is missing, a page after the install has a button that
+opens its zip on VB-Audio's server in the browser; extract it, run its setup as administrator and restart Windows.
+QA403 Control finishes the rest on its next start: in desktop sound mode it makes "CABLE Input" Windows' default
+output, and it asks once for administrator permission to rename the cables.
 
 - Without the cables: the window, the input and output ranges, and REW over ASIO401 work.
 - VB-CABLE is needed for Windows sound (YouTube, any program) through the QA403.
@@ -32,7 +33,7 @@ makes "CABLE Input" Windows' default output, and it asks once for administrator 
 
 1. Double-click `QA403Control-Setup-0.1.1.exe` and accept the administrator prompt.
 2. If ASIO401 is not installed, its own installer opens during setup: finish it.
-3. Start menu: **SpeakerLab > QA403 Control** (starts the window with `pythonw`, no console).
+3. Start menu: **QA403 Control** (starts the window with `pythonw`, no console).
 4. Closing the window leaves a tray icon (click it to open the window); Exit in its right-click menu quits
    entirely, stops the sound bridge and gives back the default output the window replaced.
 5. Uninstall: Start menu or Windows Settings > Apps. ASIO401 stays; it has its own uninstaller.
@@ -50,7 +51,7 @@ makes "CABLE Input" Windows' default output, and it asks once for administrator 
 
 ## If something fails
 
-- The window does not open: run `"C:\Program Files\SpeakerLab\QA403 Control\ucrt64\bin\python.exe" "C:\Program Files\SpeakerLab\QA403 Control\app\analyzer_control.py"`
+- The window does not open: run `"C:\Program Files\QA403 Control\ucrt64\bin\python.exe" "C:\Program Files\QA403 Control\app\analyzer_control.py"`
   in a command prompt and send the error text.
 - *ASIO401 not installed* although it was installed: run `regedit` and check that
   `HKEY_LOCAL_MACHINE\SOFTWARE\ASIO\ASIO401` exists; send what you see.

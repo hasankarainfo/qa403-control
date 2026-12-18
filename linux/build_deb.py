@@ -17,7 +17,7 @@ STAGE = os.path.join(BUILD, "package")
 OUTPUT = os.path.join(BUILD, "output")
 
 PACKAGE = "qa403-control"
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 ARCHITECTURE = "amd64"
 TOOL_DIR = "usr/lib/qa403-control"
 PLUGIN = "libasound_module_pcm_qa40x.so"

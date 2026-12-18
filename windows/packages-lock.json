@@ -1,5 +1,5 @@
 {
-  "app_version": "0.1.1",
+  "app_version": "0.1.2",
   "repository": "https://repo.msys2.org/mingw/ucrt64/",
   "roots": [
     "mingw-w64-ucrt-x86_64-python",
@@ -424,5 +424,10 @@
     "url": "https://github.com/dechamps/ASIO401/releases/download/asio401-2.0/ASIO401-2.0.exe",
     "sha256": "1528f82573a406ba58ae02c634999c0074a3b72de5cee155dd0331e392acfd51",
     "license_url": "https://raw.githubusercontent.com/dechamps/ASIO401/asio401-2.0/LICENSE.txt"
+  },
+  "vbcable": {
+    "archive": "VBCABLE_Driver_Pack46.zip",
+    "url": "https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip",
+    "sha256": "bc44e8974191a5a2427d6c979e2dab08dbb09925f3f435dfa2f0ba3e45b6eb90"
   }
 }

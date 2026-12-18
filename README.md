@@ -10,8 +10,10 @@ output ranges, a per-channel equalizer and an input high-pass, and room measurem
 Download `QA403Control-Setup-<version>.exe` from [Releases](../../releases) and run it. ASIO401 is installed by the
 setup when it is missing; in REW choose the ASIO driver ASIO401.
 
-VB-Audio's cables are not included. Install them yourself from [vb-cable.com](https://vb-cable.com) (donationware):
-VB-CABLE for Windows sound through the QA403, Hi-Fi Cable for the QA403 as a microphone in other programs. Without
+VB-CABLE (Windows sound through the QA403) is included unmodified with VB-Audio's permission and installed when
+missing: developed by VB-Audio, official website [www.vb-cable.com](https://vb-cable.com), donationware; support
+VB-Audio by a donation or a licence if you find it useful. Hi-Fi Cable (the QA403 as a microphone in other programs)
+is not included: install it yourself; the installer offers its download. Without
 them the window, the ranges and REW work.
 
 Building the installer on Linux: [windows/README.md](windows/README.md).
@@ -19,7 +21,7 @@ Building the installer on Linux: [windows/README.md](windows/README.md).
 ## Linux
 
 Download `qa403-control_<version>_amd64.deb` from [Releases](../../releases) and install it with a double click,
-or with `sudo apt install ./qa403-control_0.1.1_amd64.deb`. It installs the control window (menu entry
+or with `sudo apt install ./qa403-control_0.1.2_amd64.deb`. It installs the control window (menu entry
 **QA403 Control**, command `qa403-control`), the bundled ALSA driver, the sound devices `qa40x` and `qa40x_plug` and
 device access; each user's settings and filter files live in `~/.config/qa403-control`. Unplug the analyzer and plug
 it in again after the install. Remove it with `sudo apt remove qa403-control`.
