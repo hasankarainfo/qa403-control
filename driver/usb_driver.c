@@ -197,6 +197,10 @@ static void *playback_worker(void *arg)
             memset(playback_buf, 0, USB_CHUNK_SIZE);
         }
         int r = libusb_bulk_transfer(drv->dev_handle, 0x02, playback_buf, USB_CHUNK_SIZE, &actual, 1000);
+        if (r == LIBUSB_ERROR_NO_DEVICE) {
+            log_error("USB Playback: the device is gone, the playback thread stops");
+            break;
+        }
         if (r != 0 && r != LIBUSB_ERROR_TIMEOUT) {
             log_error("USB Playback Error: %s", libusb_error_name(r));
         }
@@ -219,6 +223,9 @@ static void *capture_worker(void *arg)
             if (drv->capture_callback)
                 drv->capture_callback(drv->capture_user_data, capture_buf, actual_length);
             pthread_mutex_unlock(&drv->callback_mutex);
+        } else if (r == LIBUSB_ERROR_NO_DEVICE) {
+            log_error("USB Capture: the device is gone, the capture thread stops");
+            break;
         } else if (r != 0 && r != LIBUSB_ERROR_TIMEOUT) {
             log_error("USB Capture Error: %s", libusb_error_name(r));
         }

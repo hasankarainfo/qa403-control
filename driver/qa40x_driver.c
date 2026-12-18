@@ -26,6 +26,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/timerfd.h> // The "Alarm Clock"
 #include <time.h>
 #include <unistd.h>
@@ -46,15 +47,42 @@ static void log_lock_fn(bool lock, void *udata)
         pthread_mutex_unlock(m);
 }
 
+#define LOG_FILE_PATH "/tmp/qa40x_log.txt"
+// Above this size at open the log starts empty; while running it never grows past LOG_MAX_BYTES.
+#define LOG_START_EMPTY_BYTES (1024L * 1024L)
+#define LOG_MAX_BYTES (2L * 1024L * 1024L)
+
+// Writes one log line like the log library's own file writer, starting the file empty first when it is past
+// LOG_MAX_BYTES (the file is open for appending, so writing goes on at its new end).
+static void capped_file_callback(log_Event *event)
+{
+    FILE *fp = (FILE *)event->udata;
+    if (ftell(fp) > LOG_MAX_BYTES) {
+        fflush(fp);
+        if (ftruncate(fileno(fp), 0) == 0)
+            rewind(fp);
+    }
+    char stamp[64];
+    stamp[strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", event->time)] = '\0';
+    fprintf(fp, "%s %-5s %s:%d: ", stamp, log_level_string(event->level), event->file, event->line);
+    vfprintf(fp, event->fmt, event->ap);
+    fprintf(fp, "\n");
+    fflush(fp);
+}
+
 static void init_logging(void)
 {
     log_set_lock(log_lock_fn, &log_mutex);
     log_set_quiet(true);
-    log_set_level(LOG_INFO);   
+    log_set_level(LOG_INFO);
 
-    FILE *fp = fopen("/tmp/qa40x_log.txt", "ae");
-    if (fp)
-        log_add_fp(fp, LOG_INFO);
+    FILE *fp = fopen(LOG_FILE_PATH, "ae");
+    if (!fp)
+        return;
+    struct stat info;
+    if (fstat(fileno(fp), &info) == 0 && info.st_size > LOG_START_EMPTY_BYTES && ftruncate(fileno(fp), 0) == 0)
+        rewind(fp);
+    log_add_callback(capped_file_callback, fp, LOG_INFO);
 }
 
 typedef struct {
@@ -231,9 +259,12 @@ static int on_qa40x_playback_data(void *user_data, uint8_t *data, int length)
         priv->chunks_partial++;
     else
         priv->chunks_empty++;
+    // The report is written only for a window with a gap inside playback: a partial chunk, or both full and
+    // silent chunks. A window of only full or only silent chunks writes nothing.
     if (priv->chunks_full + priv->chunks_partial + priv->chunks_empty >= PLAYBACK_REPORT_CHUNKS) {
-        log_info("Playback chunks: full %lu, partial %lu, silent %lu", priv->chunks_full, priv->chunks_partial,
-                 priv->chunks_empty);
+        if (priv->chunks_partial > 0 || (priv->chunks_full > 0 && priv->chunks_empty > 0))
+            log_info("Playback chunks: full %lu, partial %lu, silent %lu", priv->chunks_full, priv->chunks_partial,
+                     priv->chunks_empty);
         priv->chunks_full = priv->chunks_partial = priv->chunks_empty = 0;
     }
 

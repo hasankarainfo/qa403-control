@@ -21,7 +21,7 @@ Building the installer on Linux: [windows/README.md](windows/README.md).
 ## Linux
 
 Download `qa403-control_<version>_amd64.deb` from [Releases](../../releases) and install it with a double click,
-or with `sudo apt install ./qa403-control_0.1.2_amd64.deb`. It installs the control window (menu entry
+or with `sudo apt install ./qa403-control_0.1.3_amd64.deb`. It installs the control window (menu entry
 **QA403 Control**, command `qa403-control`), the bundled ALSA driver, the sound devices `qa40x` and `qa40x_plug` and
 device access; each user's settings and filter files live in `~/.config/qa403-control`. Unplug the analyzer and plug
 it in again after the install. Remove it with `sudo apt remove qa403-control`.
